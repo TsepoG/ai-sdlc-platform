@@ -132,4 +132,4 @@ jobs:
             echo "::error::POST ${url}/initiatives returned ${workflow}, expected 404"
             exit 1
           fi
-          echo "Ready, 7 stages, workflow routes off.
+          echo "Ready, 7 stages, workflow routes off."
