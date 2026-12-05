@@ -1,6 +1,6 @@
 # 0004. Workflow state in PostgreSQL; durable workflow engine deferred
 
-**Status:** Proposed (2026-11-27), for the owner to accept with the Phase 02 PR.
+**Status:** Accepted (2026-12-05).
 
 ## Context
 

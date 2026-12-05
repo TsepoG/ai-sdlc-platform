@@ -4,7 +4,7 @@ An internal **AI-assisted SDLC platform**. For each Initiative (a feature or cha
 
 Seven stages: **Brief → UX design → Tech design → Work breakdown → Build → Deploy → Test**. Jira, Confluence, Figma and GitHub stay the systems of record. The platform runs on AWS and the AI layer is vendor-neutral.
 
-**Status:** Phase 02 (persistence and workflow). On top of the foundation (Phase 00) and the core rules (Phase 01: stages as configuration, `nextMove`, hashing, decision rights, AI contracts), an Initiative can now be created and walked through the Brief stage against PostgreSQL: immutable versions, hash-bound decisions, an insert-only hash-chained audit trail, an outbox job worker, and an S3 (or local) content store. The workflow API runs locally only until SSO arrives (Phase 04). See [docs/phases/ROADMAP.md](docs/phases/ROADMAP.md).
+**Status:** Phase 02 (persistence and workflow) is done and running on platform dev; Phase 03 (AI layer and Brief agent) is next. On top of the foundation (Phase 00) and the core rules (Phase 01: stages as configuration, `nextMove`, hashing, decision rights, AI contracts), an Initiative can now be created and walked through the Brief stage against PostgreSQL: immutable versions, hash-bound decisions, an insert-only hash-chained audit trail, an outbox job worker, and an S3 (or local) content store. The workflow API runs locally only until SSO arrives (Phase 04). See [docs/phases/ROADMAP.md](docs/phases/ROADMAP.md).
 
 ## Documents
 
@@ -226,11 +226,11 @@ These steps are done once by the owner. Claude Code cannot do them.
 
 > **Warning:** the ALB is public and serves plain HTTP. It must be put behind SSO, or made internal, before any real data is used with the platform.
 
-### Current status: platform dev is paused
+### Current status: platform dev is running
 
-The pipeline deployed platform dev successfully. To save cost, the platform stack (`ai-sdlc-platform-platform-dev`: VPC, NAT gateway, ALB and service) was destroyed on 26 Nov 2026, and `PLATFORM_DEPLOY_ENABLED` is `false`, so merges to `main` run CI but don't deploy. The registry stack, the GitHub OIDC stack and the CDK bootstrap remain.
+`PLATFORM_DEPLOY_ENABLED` is `true`, so every merge to `main` deploys `platform-dev` after CI passes. Its smoke test checks `/health`, `/ready` (the database over TLS), `/stages` (seven stages) and that the workflow routes return 404. Dev was brought back with Phase 02 on 5 Dec 2026, now with the RDS database and S3 bucket; the ALB gets a new URL each time the stack is recreated.
 
-To bring dev back (planned for Phase 02, about 7 Dec 2026): set the repository variable `PLATFORM_DEPLOY_ENABLED` to `true`, then merge to `main`. The workflow recreates the platform stack, now with the RDS database and S3 bucket, and its smoke test checks `/health`, `/ready`, `/stages` (seven stages) and that the workflow routes return 404. The ALB gets a new URL each time it is recreated.
+To pause dev again to save cost: set `PLATFORM_DEPLOY_ENABLED` to `false`, then destroy the platform stack (`cd infra && npx cdk destroy ai-sdlc-platform-platform-dev -c platformEnv=platform-dev`). In dev the database and artifact bucket are destroyed with it; the registry stack, the GitHub OIDC stack and the CDK bootstrap remain. To bring it back, set the variable to `true` and merge to `main`.
 
 **Cost note:** RDS adds roughly $15–30/month to dev (single-AZ `db.t4g.micro`, 20 GB gp3, the secret); prod's multi-AZ instance costs about twice the instance price. S3 costs pennies at this scale. These are estimates: check current `af-south-1` prices before relying on them.
 

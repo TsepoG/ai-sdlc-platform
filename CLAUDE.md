@@ -35,26 +35,32 @@ stop and ask rather than choosing.
 
 ## Current state
 
-- **Phase:** 02 — Persistence and workflow
-  ([docs/phases/02-persistence-and-workflow.md](docs/phases/02-persistence-and-workflow.md)).
-  Dates per phase are in `docs/phases/ROADMAP.md`.
+- **Phase:** 03 — AI layer and Brief agent. The phase file
+  (`docs/phases/03-ai-layer-and-brief-agent.md`) is still to be written; until
+  it lands, don't start Phase 03 work. Dates per phase are in
+  `docs/phases/ROADMAP.md`.
 - **MVP target:** core platform + basic Brief agent, signed off around
   12 February 2027.
 - **Phase 00 is done.** The pipeline deployed platform dev successfully.
 - **Phase 01 is done** (PR #7, merged 27 Nov 2026): stage config, pure workflow
   rules, AI contracts, routing and the stub provider, `GET /stages`. Its last
-  acceptance check, `GET /stages` on dev, runs when dev comes back.
-- **Platform dev is paused** to save cost. The platform stack was destroyed on
-  26 Nov 2026 and the repository variable `PLATFORM_DEPLOY_ENABLED` is `false`,
-  so merges to `main` run CI but don't deploy. The registry stack, the GitHub
-  OIDC stack and the CDK bootstrap remain. Dev comes back for Phase 02 (about
-  7 Dec 2026) by setting `PLATFORM_DEPLOY_ENABLED=true` and merging to `main`.
+  check, `GET /stages` on dev, passed on 5 Dec 2026.
+- **Phase 02 is done** (PR #11, merged 5 Dec 2026; follow-ups #12 dependency
+  audit, #13 deploy smoke test): PostgreSQL schema and migrations, immutable
+  versions, hash-bound decisions, hash-chained audit, outbox job worker, S3
+  content store, local-only workflow API. Dev deploy passed: `/health`,
+  `/ready` (RDS over TLS), seven stages on `/stages`, workflow routes 404.
+- **Platform dev is running** (`PLATFORM_DEPLOY_ENABLED=true`): merges to
+  `main` deploy it, and the deploy smoke test checks `/health`, `/ready`,
+  `/stages` and that the workflow routes return 404. RDS adds roughly
+  $15–30/month. To pause it again, set `PLATFORM_DEPLOY_ENABLED=false` and
+  destroy the platform stack (the database is destroyed with it in dev).
 - **Settled:**
   - API framework: Fastify (ADR 0002, accepted).
   - Stage configuration as YAML files in the repo (ADR 0003, accepted).
   - Workflow state in PostgreSQL, no workflow engine for the MVP (ADR 0004,
-    proposed with Phase 02). Required before real data (Phase 05): separate
-    migration-owner and application database roles.
+    accepted). Required before real data (Phase 05): separate migration-owner
+    and application database roles.
   - Database: RDS for PostgreSQL 17. Tests need a PostgreSQL too
     (`docker compose up -d`, `TEST_DATABASE_URL`).
   - Code quality: SonarQube Cloud, project key `TsepoG_ai-sdlc-platform`.
