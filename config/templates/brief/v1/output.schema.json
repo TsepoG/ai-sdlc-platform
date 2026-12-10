@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "properties": {
+    "featureHypothesis": {
+      "type": "object",
+      "properties": {
+        "problem": {
+          "type": "string",
+          "description": "The problem the feature solves, for whom."
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Who has the problem."
+        },
+        "proposedSolution": {
+          "type": "string",
+          "description": "What the feature does, in outline."
+        },
+        "successMeasures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "How we will know it worked: observable, ideally measurable."
+        }
+      },
+      "required": ["problem", "users", "proposedSolution", "successMeasures"],
+      "additionalProperties": false
+    },
+    "userJourneys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Who goes through the journey."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": ["stated", "assumed"],
+            "description": "\"stated\" if the inputs say this; \"assumed\" if you inferred it."
+          }
+        },
+        "required": ["title", "actor", "steps", "source"],
+        "additionalProperties": false
+      }
+    },
+    "nfrs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "performance",
+              "security",
+              "availability",
+              "scalability",
+              "usability",
+              "compliance",
+              "observability",
+              "other"
+            ]
+          },
+          "requirement": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["stated", "assumed"],
+            "description": "\"stated\" if the inputs say this; \"assumed\" if you inferred it."
+          }
+        },
+        "required": ["category", "requirement", "source"],
+        "additionalProperties": false
+      }
+    },
+    "epics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string",
+            "description": "The user or business value of the epic."
+          },
+          "source": {
+            "type": "string",
+            "enum": ["stated", "assumed"],
+            "description": "\"stated\" if the inputs say this; \"assumed\" if you inferred it."
+          }
+        },
+        "required": ["title", "description", "why", "source"],
+        "additionalProperties": false
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Everything you assumed that the inputs do not say, one per item."
+    },
+    "openQuestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "blocking": {
+            "type": "boolean",
+            "description": "True only if the Brief cannot be approved until it is answered."
+          }
+        },
+        "required": ["text", "blocking"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "featureHypothesis",
+    "userJourneys",
+    "nfrs",
+    "epics",
+    "assumptions",
+    "openQuestions"
+  ],
+  "additionalProperties": false
+}

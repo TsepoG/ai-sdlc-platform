@@ -1,0 +1,14 @@
+# Brief self-check rubric, v1. Each check is deterministic and runs after every draft; a failed
+# check becomes a non-blocking open question for the reviewer. Every id names a check in
+# src/agents/brief/rubric.js.
+checks:
+  - id: sections-present
+    description: Every section of the Brief is present and not empty
+  - id: success-measure
+    description: The feature hypothesis has at least one success measure
+  - id: epic-count
+    description: The Brief has between one and twelve epics
+  - id: nfr-category
+    description: Every NFR has a category and a requirement
+  - id: assumptions-listed
+    description: Anything marked as assumed is backed by a listed assumption
