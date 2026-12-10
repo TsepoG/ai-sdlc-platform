@@ -1,7 +1,12 @@
 // @ts-check
 export { createProviderRegistry, parseRouting } from './routing.js';
 export { findModel, parseModels } from './models.js';
-export { createStubProvider, STUB_PROVIDER_ID } from './stub-provider.js';
+export {
+  createStubProvider,
+  placeholderFor,
+  STUB_PLACEHOLDER_TEXT,
+  STUB_PROVIDER_ID,
+} from './stub-provider.js';
 /** @typedef {import('./contracts.js').ModelProvider} ModelProvider */
 /** @typedef {import('./contracts.js').CompletionRequest} CompletionRequest */
 /** @typedef {import('./contracts.js').CompletionResult} CompletionResult */

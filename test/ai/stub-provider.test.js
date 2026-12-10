@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
-import { createStubProvider } from '../../src/ai/index.js';
+import { createStubProvider, placeholderFor, STUB_PLACEHOLDER_TEXT } from '../../src/ai/index.js';
 import { runModelProviderContract } from './provider-contract.js';
 
 /** @import { CompletionRequest } from '../../src/ai/index.js' */
@@ -40,6 +40,51 @@ describe('createStubProvider', () => {
     const result = await provider.complete({ ...REQUEST, outputSchema: { type: 'object' } });
 
     expect(result.content).toEqual([{ type: 'json', value: { title: 'Draft' } }]);
+  });
+
+  it('returns a placeholder that fits the schema when outputSchema is set without a reply', async () => {
+    const outputSchema = {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        count: { type: 'integer' },
+        ratio: { type: 'number' },
+        done: { type: 'boolean' },
+        tags: { type: 'array', items: { type: 'string' } },
+        none: { type: 'array' },
+        kind: { type: 'string', enum: ['first', 'second'] },
+        fixed: { const: 'v1' },
+        either: { anyOf: [{ type: 'boolean' }, { type: 'string' }] },
+        maybe: { type: ['null', 'string'] },
+        nothing: { type: 'null' },
+      },
+    };
+
+    const result = await createStubProvider().complete({ ...REQUEST, outputSchema });
+
+    expect(result.content).toEqual([
+      {
+        type: 'json',
+        value: {
+          title: STUB_PLACEHOLDER_TEXT,
+          count: 0,
+          ratio: 0,
+          done: false,
+          tags: [STUB_PLACEHOLDER_TEXT],
+          none: [],
+          kind: 'first',
+          fixed: 'v1',
+          either: false,
+          maybe: STUB_PLACEHOLDER_TEXT,
+          nothing: {},
+        },
+      },
+    ]);
+  });
+
+  it('gives an empty object for a schema it does not understand', () => {
+    expect(placeholderFor(null)).toEqual({});
+    expect(placeholderFor({ type: 'object' })).toEqual({});
   });
 
   it('returns an empty object as json by default when outputSchema is set', async () => {
