@@ -110,11 +110,15 @@ export function createModelCaller(options) {
 
   return {
     async callModel(call) {
+      // Only the fields an agent may set: tools always come from the stage's allow-list.
+      const { system, outputSchema, maxTokens } = call;
       const messages = [...call.messages];
       for (let turn = 0; turn <= maxToolTurns; turn += 1) {
         const result = await provider.complete({
-          ...call,
+          ...(system === undefined ? {} : { system }),
           messages,
+          ...(outputSchema === undefined ? {} : { outputSchema }),
+          maxTokens,
           model,
           metadata,
           ...(tools.length > 0 ? { tools } : {}),
