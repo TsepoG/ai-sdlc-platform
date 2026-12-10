@@ -1,6 +1,11 @@
 // @ts-check
 export { evaluateCondition } from './conditions.js';
-export { assertCanDecide, checkDecisionRights } from './decision-rights.js';
+export {
+  assertCanDecide,
+  barredDeciders,
+  checkDecisionRights,
+  SEPARATION_OF_DUTIES_MODES,
+} from './decision-rights.js';
 export { assertCurrentPackage, contentHash, packageHash } from './hashing.js';
 export { nextMove } from './next-move.js';
 export { plannedSteps } from './planned-steps.js';
@@ -10,3 +15,5 @@ export { plannedSteps } from './planned-steps.js';
 /** @typedef {import('./next-move.js').Move} Move */
 /** @typedef {import('./decision-rights.js').DecisionRightsInput} DecisionRightsInput */
 /** @typedef {import('./decision-rights.js').DecisionRights} DecisionRights */
+/** @typedef {import('./decision-rights.js').PackageInvolvement} PackageInvolvement */
+/** @typedef {import('./decision-rights.js').SeparationOfDutiesMode} SeparationOfDutiesMode */

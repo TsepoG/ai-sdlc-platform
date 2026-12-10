@@ -242,3 +242,118 @@ describe('decide', () => {
     ).rejects.toThrow(InvalidTransitionError);
   });
 });
+
+describe('the separation-of-duties setting', () => {
+  /** @type {import('./harness.js').Harness[]} */
+  const opened = [];
+
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((each) => each.close()));
+  });
+
+  /**
+   * A Brief package under a mode: `writer` saves the NFRs and `submitter` submits them.
+   * @param {import('../../src/workflow/index.js').SeparationOfDutiesMode} mode Mode.
+   * @param {{ writer: import('../../src/initiatives/index.js').Actor, submitter: import('../../src/initiatives/index.js').Actor }} people
+   *   Who writes and who submits.
+   * @returns {Promise<(actor: import('../../src/initiatives/index.js').Actor, roles?: string[]) => ReturnType<import('../../src/initiatives/index.js').WorkflowService['decide']>>}
+   *   Decide the package as someone.
+   */
+  async function packageUnder(mode, { writer, submitter }) {
+    const own = await createHarness({ separationOfDuties: mode });
+    opened.push(own);
+    const { id } = await own.service.createInitiative(
+      { title: 'Synthetic', request: 'A request.' },
+      CONTRIBUTOR,
+    );
+    const run = await activeRun(own, id, 'brief');
+    const nfrs = /** @type {{ id: string }} */ (run.artifacts.find((a) => a.type === 'nfrs'));
+    const version = await own.service.saveVersion(nfrs.id, { content: 'NFRs' }, writer);
+    const submitted = await own.service.submitPackage(run.id, [version.id], submitter);
+    return (actor, roles = PRODUCT_OWNER) =>
+      own.service.decide(
+        /** @type {string} */ (submitted.gateRunId),
+        { outcome: 'approve', packageHash: submitted.packageHash },
+        actor,
+        roles,
+      );
+  }
+
+  /**
+   * The audit details of the one recorded decision.
+   * @returns {Promise<Record<string, unknown>>} Details.
+   */
+  async function decisionAudit() {
+    const { rows } = await opened[0].db.pool.query(
+      `SELECT data FROM audit_events WHERE action = 'decision.recorded'`,
+    );
+    expect(rows).toHaveLength(1);
+    return rows[0].data;
+  }
+
+  it('off: a submitter who edited the draft can approve it, and the audit shows both', async () => {
+    const decideAs = await packageUnder('off', { writer: AUTHOR, submitter: AUTHOR });
+
+    const result = await decideAs(AUTHOR);
+
+    expect(result.move.kind).toBe('stage_approved');
+    expect(await decisionAudit()).toMatchObject({
+      separationOfDuties: 'off',
+      deciderEdited: true,
+      deciderSubmitted: true,
+    });
+  });
+
+  it('editors: refuses an editor of the package', async () => {
+    const decideAs = await packageUnder('editors', { writer: AUTHOR, submitter: REVIEWER });
+
+    await expect(decideAs(AUTHOR)).rejects.toThrow(SeparationOfDutiesError);
+  });
+
+  it('editors: lets a submitter who did not edit approve, and the audit shows it', async () => {
+    const decideAs = await packageUnder('editors', { writer: AUTHOR, submitter: REVIEWER });
+
+    const result = await decideAs(REVIEWER);
+
+    expect(result.move.kind).toBe('stage_approved');
+    expect(await decisionAudit()).toMatchObject({
+      separationOfDuties: 'editors',
+      deciderEdited: false,
+      deciderSubmitted: true,
+    });
+  });
+
+  it('editors-and-submitters: refuses the submitter and the editor', async () => {
+    const decideAs = await packageUnder('editors-and-submitters', {
+      writer: AUTHOR,
+      submitter: REVIEWER,
+    });
+
+    await expect(decideAs(REVIEWER)).rejects.toThrow(SeparationOfDutiesError);
+    await expect(decideAs(AUTHOR)).rejects.toThrow(SeparationOfDutiesError);
+  });
+
+  it('records a decider who neither edited nor submitted', async () => {
+    const decideAs = await packageUnder('editors-and-submitters', {
+      writer: AUTHOR,
+      submitter: REVIEWER,
+    });
+
+    await decideAs(EARLY_EDITOR);
+
+    expect(await decisionAudit()).toMatchObject({
+      separationOfDuties: 'editors-and-submitters',
+      deciderEdited: false,
+      deciderSubmitted: false,
+    });
+  });
+
+  it.each(/** @type {const} */ (['off', 'editors', 'editors-and-submitters']))(
+    '%s: still refuses someone without the approver role',
+    async (mode) => {
+      const decideAs = await packageUnder(mode, { writer: AUTHOR, submitter: REVIEWER });
+
+      await expect(decideAs(EARLY_EDITOR, ['tech-lead'])).rejects.toThrow(NotAuthorisedError);
+    },
+  );
+});

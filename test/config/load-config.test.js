@@ -61,6 +61,7 @@ describe('loadConfig', () => {
       content: { type: 'local', dir: 'data/content', bucket: undefined },
       workflowApiEnabled: false,
       authMode: 'none',
+      separationOfDuties: 'off',
       worker: {
         enabled: true,
         pollIntervalMs: 1000,
@@ -136,6 +137,7 @@ describe('loadConfig', () => {
     ['CONTENT_STORE', 'ftp'],
     ['WORKFLOW_API_ENABLED', 'yes'],
     ['AUTH_MODE', 'basic'],
+    ['SEPARATION_OF_DUTIES', 'on'],
     ['WORKER_ENABLED', '1'],
     ['WORKER_POLL_INTERVAL_MS', '-1'],
     ['WORKER_MAX_ATTEMPTS', '0'],
@@ -178,6 +180,12 @@ describe('loadConfig', () => {
       expect(loadConfig({ ...validEnv, CONTENT_DIR: 'srv/content' }).content.dir).toBe(
         'srv/content',
       );
+    });
+  });
+
+  describe('separation of duties', () => {
+    it.each(['off', 'editors', 'editors-and-submitters'])('accepts %s', (mode) => {
+      expect(loadConfig({ ...validEnv, SEPARATION_OF_DUTIES: mode }).separationOfDuties).toBe(mode);
     });
   });
 

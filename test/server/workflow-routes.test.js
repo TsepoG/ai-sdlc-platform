@@ -28,6 +28,7 @@ beforeAll(async () => {
     pool: db.pool,
     stages,
     contentStore: createLocalContentStore({ dir }),
+    separationOfDuties: 'editors-and-submitters',
   });
   ({ app } = buildTestServer({
     stages,

@@ -26,6 +26,7 @@ export const testConfig = {
   content: { type: 'local', dir: 'unused', bucket: undefined },
   workflowApiEnabled: false,
   authMode: 'none',
+  separationOfDuties: 'off',
   worker: {
     enabled: false,
     pollIntervalMs: 1000,

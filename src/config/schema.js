@@ -1,5 +1,6 @@
 // @ts-check
 import { z } from 'zod';
+import { SEPARATION_OF_DUTIES_MODES } from '../workflow/decision-rights.js';
 
 /** Allowed NODE_ENV values. */
 export const NODE_ENVS = /** @type {const} */ (['development', 'test', 'production']);
@@ -75,6 +76,8 @@ const baseSchema = z.object({
   CONTENT_BUCKET: z.string().min(1).optional(),
   WORKFLOW_API_ENABLED: booleanFlag.default(false),
   AUTH_MODE: z.enum(AUTH_MODES).default('none'),
+  // Off for now (owner's decision, ADR 0006): anyone with a gate's role may decide it.
+  SEPARATION_OF_DUTIES: z.enum(SEPARATION_OF_DUTIES_MODES).default('off'),
   WORKER_ENABLED: booleanFlag.default(true),
   WORKER_POLL_INTERVAL_MS: positiveInt.default(DEFAULT_POLL_INTERVAL_MS),
   WORKER_BACKOFF_BASE_MS: positiveInt.default(DEFAULT_BACKOFF_BASE_MS),

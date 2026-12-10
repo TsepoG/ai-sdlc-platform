@@ -2,11 +2,48 @@
 import { NotAuthorisedError, SeparationOfDutiesError } from '../errors/index.js';
 
 /**
+ * How strictly separation of duties applies to gate decisions (ADR 0006):
+ * - `off`: anyone with the gate's role may decide, even someone who edited or submitted the package;
+ * - `editors`: people who created or edited a version in the package may not decide;
+ * - `editors-and-submitters`: neither may the person who submitted it.
+ */
+export const SEPARATION_OF_DUTIES_MODES = /** @type {const} */ ([
+  'off',
+  'editors',
+  'editors-and-submitters',
+]);
+
+/** @typedef {typeof SEPARATION_OF_DUTIES_MODES[number]} SeparationOfDutiesMode */
+
+/**
+ * @typedef {object} PackageInvolvement
+ * @property {ReadonlyArray<string>} editorIds Who created or edited a version in the package.
+ * @property {string} submitterId Who submitted the package.
+ */
+
+/**
+ * The people separation of duties bars from deciding a package's gate, under a mode.
+ * @param {SeparationOfDutiesMode} mode Separation-of-duties mode.
+ * @param {PackageInvolvement} involvement Editors and submitter of the package.
+ * @returns {string[]} IDs barred from deciding; none when the rule is off.
+ */
+export function barredDeciders(mode, { editorIds, submitterId }) {
+  if (mode === 'off') {
+    return [];
+  }
+  if (mode === 'editors') {
+    return [...editorIds];
+  }
+  return [...new Set([...editorIds, submitterId])];
+}
+
+/**
  * @typedef {object} DecisionRightsInput
  * @property {string} reviewerId Person deciding.
  * @property {ReadonlyArray<string>} reviewerRoles Roles the reviewer holds.
  * @property {string} approverRole Role the gate requires.
- * @property {ReadonlyArray<string>} packageAuthorIds Everyone who authored or edited a version in the package.
+ * @property {ReadonlyArray<string>} packageAuthorIds People barred from deciding by separation of
+ *   duties (see `barredDeciders`); empty when the rule is off.
  */
 
 /**
@@ -14,8 +51,8 @@ import { NotAuthorisedError, SeparationOfDutiesError } from '../errors/index.js'
  */
 
 /**
- * Decide whether a reviewer may decide a gate: they need the gate's role and must not have
- * authored or edited any version in the package (separation of duties).
+ * Decide whether a reviewer may decide a gate: they always need the gate's role, and must not be
+ * among the people separation of duties bars (`packageAuthorIds`).
  * @param {DecisionRightsInput} input Reviewer, gate role and package authors.
  * @returns {DecisionRights} Allowed, or the reason it is not.
  */

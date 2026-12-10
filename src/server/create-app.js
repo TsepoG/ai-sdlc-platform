@@ -72,7 +72,12 @@ export async function createApp(deps) {
     }
     throw error;
   }
-  const workflow = createWorkflowService({ pool, stages, contentStore });
+  const workflow = createWorkflowService({
+    pool,
+    stages,
+    contentStore,
+    separationOfDuties: config.separationOfDuties,
+  });
   const worker = createJobWorker({
     pool,
     handlers: { log: createLogHandler(logger), [AGENT_RUN_JOB_TYPE]: agents.handler },

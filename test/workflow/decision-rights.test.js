@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { NotAuthorisedError, SeparationOfDutiesError } from '../../src/errors/index.js';
-import { assertCanDecide, checkDecisionRights } from '../../src/workflow/index.js';
+import { assertCanDecide, barredDeciders, checkDecisionRights } from '../../src/workflow/index.js';
 
 const APPROVER_ROLE = 'product-owner';
 
@@ -60,5 +60,28 @@ describe('assertCanDecide', () => {
 
   it('throws NotAuthorisedError (403) for a reviewer without the role', () => {
     expect(() => assertCanDecide(request({ reviewerRoles: [] }))).toThrow(NotAuthorisedError);
+  });
+});
+
+describe('barredDeciders', () => {
+  const involvement = { editorIds: ['user-editor', 'agent-brief'], submitterId: 'user-submitter' };
+
+  it('bars nobody when separation of duties is off', () => {
+    expect(barredDeciders('off', involvement)).toEqual([]);
+  });
+
+  it('bars only the editors in editors mode', () => {
+    expect(barredDeciders('editors', involvement)).toEqual(['user-editor', 'agent-brief']);
+  });
+
+  it('bars the editors and the submitter in editors-and-submitters mode, once each', () => {
+    expect(
+      barredDeciders('editors-and-submitters', { ...involvement, submitterId: 'user-editor' }),
+    ).toEqual(['user-editor', 'agent-brief']);
+    expect(barredDeciders('editors-and-submitters', involvement)).toEqual([
+      'user-editor',
+      'agent-brief',
+      'user-submitter',
+    ]);
   });
 });

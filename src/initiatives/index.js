@@ -78,12 +78,18 @@ import { getVersion, saveVersion } from './versions.js';
 /**
  * Create the workflow service: every operation loads state, asks the Phase 01 rules what
  * happens, and writes the result with its audit events in one transaction.
- * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, now?: () => Date }} deps
- *   Pool, loaded stages, content store and clock.
+ * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, now?: () => Date }} deps
+ *   Pool, loaded stages, content store, separation-of-duties mode and clock.
  * @returns {WorkflowService} The workflow service.
  */
-export function createWorkflowService({ pool, stages, contentStore, now = () => new Date() }) {
-  return bindService({ pool, stages, contentStore, now });
+export function createWorkflowService({
+  pool,
+  stages,
+  contentStore,
+  separationOfDuties,
+  now = () => new Date(),
+}) {
+  return bindService({ pool, stages, contentStore, separationOfDuties, now });
 }
 
 /**
@@ -108,7 +114,7 @@ export function createAgentRunStore({ pool, stages, contentStore, now = () => ne
 
 /**
  * Bind every operation to its dependencies.
- * @param {WorkflowDeps} deps Dependencies.
+ * @param {import('./decide.js').DecideDeps} deps Dependencies.
  * @returns {WorkflowService} Bound operations.
  */
 function bindService(deps) {
