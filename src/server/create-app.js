@@ -3,8 +3,9 @@ import { createContentStore } from '../content/index.js';
 import { createPool, migrate, pingDatabase } from '../db/index.js';
 import { StageConfigError } from '../errors/index.js';
 import { createWorkflowService } from '../initiatives/index.js';
-import { createJobWorker, createLogHandler } from '../jobs/index.js';
+import { AGENT_RUN_JOB_TYPE, createJobWorker, createLogHandler } from '../jobs/index.js';
 import { loadStages as loadStageFiles } from '../stages/index.js';
+import { createAgentSetup } from './agent-setup.js';
 import { buildServer } from './build-server.js';
 
 /** @import { StageDefinition } from '../stages/index.js' */
@@ -45,31 +46,36 @@ async function loadValidatedStages({ config, logger, loadStages = loadStageFiles
 
 /**
  * Prepare everything the service needs, in order, failing fast: stage config, database
- * connection and migrations (applied before the server listens), content store, workflow
- * service and the job worker. Closing the server stops the worker and closes the pool.
+ * connection and migrations (applied before the server listens), content store, the agent
+ * runtime (models, routing, templates), workflow service and the job worker. Closing the server
+ * stops the worker and closes the pool.
  * @param {AppDeps} deps Dependencies.
  * @returns {Promise<import('./build-server.js').AppServer>} Configured Fastify instance (not listening).
  * @throws {StageConfigError} When the stage configuration is invalid; the details are logged first.
  * @throws {import('../errors/index.js').MigrationError} When migrations cannot be applied.
+ * @throws {import('../errors/index.js').ConfigError} When the agent configuration is invalid.
  */
 export async function createApp(deps) {
   const { config, logger } = deps;
   const stages = await loadValidatedStages(deps);
   const ownsPool = deps.pool === undefined;
   const pool = deps.pool ?? createPool(config.database, { logger });
+  const contentStore = deps.contentStore ?? createContentStore(config.content);
+  /** @type {import('./agent-setup.js').AgentSetup} */
+  let agents;
   try {
     await migrate(pool, { logger });
+    agents = await createAgentSetup({ config, stages, pool, contentStore, logger });
   } catch (error) {
     if (ownsPool) {
       await pool.end();
     }
     throw error;
   }
-  const contentStore = deps.contentStore ?? createContentStore(config.content);
   const workflow = createWorkflowService({ pool, stages, contentStore });
   const worker = createJobWorker({
     pool,
-    handlers: { log: createLogHandler(logger) },
+    handlers: { log: createLogHandler(logger), [AGENT_RUN_JOB_TYPE]: agents.handler },
     settings: config.worker,
     logger,
   });

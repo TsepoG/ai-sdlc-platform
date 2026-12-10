@@ -45,6 +45,8 @@ const DEFAULT_MODEL_MAX_RETRIES = 2;
 const DEFAULT_MODELS_FILE = 'config/models.yaml';
 /** Routing configuration, relative to the working directory. */
 const DEFAULT_ROUTING_FILE = 'config/routing.yaml';
+/** Versioned prompt templates and rubrics, relative to the working directory. */
+const DEFAULT_TEMPLATES_DIR = 'config/templates';
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
@@ -86,6 +88,7 @@ const baseSchema = z.object({
   MODEL_MAX_RETRIES: nonNegativeInt.default(DEFAULT_MODEL_MAX_RETRIES),
   MODELS_FILE: z.string().min(1).default(DEFAULT_MODELS_FILE),
   ROUTING_FILE: z.string().min(1).default(DEFAULT_ROUTING_FILE),
+  TEMPLATES_DIR: z.string().min(1).default(DEFAULT_TEMPLATES_DIR),
 });
 
 /**

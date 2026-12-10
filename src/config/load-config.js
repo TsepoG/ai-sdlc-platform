@@ -38,6 +38,7 @@ import { envSchema } from './schema.js';
  * @property {number} maxRetries Retries the vendor SDK makes for retryable errors.
  * @property {string} modelsFile Models catalogue (prices, context sizes).
  * @property {string} routingFile Routing configuration.
+ * @property {string} templatesDir Versioned prompt templates and rubrics.
  */
 
 /**
@@ -112,6 +113,7 @@ export function loadConfig(source = process.env) {
       maxRetries: env.MODEL_MAX_RETRIES,
       modelsFile: env.MODELS_FILE,
       routingFile: env.ROUTING_FILE,
+      templatesDir: env.TEMPLATES_DIR,
     }),
   });
 }

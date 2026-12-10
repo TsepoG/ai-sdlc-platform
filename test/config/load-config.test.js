@@ -76,6 +76,7 @@ describe('loadConfig', () => {
         maxRetries: 2,
         modelsFile: 'config/models.yaml',
         routingFile: 'config/routing.yaml',
+        templatesDir: 'config/templates',
       },
     });
   });
@@ -323,6 +324,7 @@ describe('loadConfig', () => {
         MODEL_MAX_RETRIES: '0',
         MODELS_FILE: 'x/models.yaml',
         ROUTING_FILE: 'x/routing.yaml',
+        TEMPLATES_DIR: 'x/templates',
       });
 
       expect(config.ai).toMatchObject({
@@ -330,6 +332,7 @@ describe('loadConfig', () => {
         maxRetries: 0,
         modelsFile: 'x/models.yaml',
         routingFile: 'x/routing.yaml',
+        templatesDir: 'x/templates',
       });
     });
   });

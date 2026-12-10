@@ -41,6 +41,7 @@ export const testConfig = {
     maxRetries: 0,
     modelsFile: join(import.meta.dirname, '../../config/models.yaml'),
     routingFile: join(import.meta.dirname, '../../config/routing.yaml'),
+    templatesDir: join(import.meta.dirname, '../../config/templates'),
   },
 };
 
