@@ -1,11 +1,12 @@
 # Provider and model per stage, plus a default and a fallback (core-design.md section 7).
 # Model IDs are configuration, never source code. Write them as "${NAME}", quoted because braces
 # are YAML syntax; the caller supplies the value from the environment through src/config.
-# Every stage uses the offline stub until Phase 03 adds the first real adapter.
+# The fallback must be the stub: while ALLOW_EXTERNAL_MODEL is false, every stage uses it.
+# Prices and context sizes for each model are in config/models.yaml.
 default: { provider: stub, model: stub-model }
 fallback: { provider: stub, model: stub-model }
 stages:
-  brief: { provider: stub, model: stub-model }
+  brief: { provider: anthropic, model: '${BRIEF_MODEL}' }
   ux-design: { provider: stub, model: stub-model }
   tech-design: { provider: stub, model: stub-model }
   work-breakdown: { provider: stub, model: stub-model }

@@ -15,7 +15,11 @@ const validEnv = {
   DATABASE_NAME: 'platform',
   DATABASE_USER: 'platform_app',
   DATABASE_PASSWORD: 'test-password-placeholder',
+  BRIEF_MODEL: 'brief-model-test',
 };
+
+/** A placeholder key; no real key ever appears in tests. */
+const FAKE_API_KEY = 'test-anthropic-key-placeholder';
 
 /**
  * Load config and return the thrown ConfigError.
@@ -64,6 +68,15 @@ describe('loadConfig', () => {
         maxAttempts: 5,
         leaseMs: 300000,
       },
+      ai: {
+        allowExternalModel: false,
+        anthropicApiKey: undefined,
+        briefModel: 'brief-model-test',
+        timeoutMs: 120000,
+        maxRetries: 2,
+        modelsFile: 'config/models.yaml',
+        routingFile: 'config/routing.yaml',
+      },
     });
   });
 
@@ -88,6 +101,7 @@ describe('loadConfig', () => {
     expect(Object.isFrozen(config)).toBe(true);
     expect(Object.isFrozen(config.database)).toBe(true);
     expect(Object.isFrozen(config.worker)).toBe(true);
+    expect(Object.isFrozen(config.ai)).toBe(true);
   });
 
   it.each([
@@ -98,6 +112,7 @@ describe('loadConfig', () => {
     'DATABASE_NAME',
     'DATABASE_USER',
     'DATABASE_PASSWORD',
+    'BRIEF_MODEL',
   ])('throws ConfigError naming %s when it is missing', (key) => {
     const env = { ...validEnv, [key]: undefined };
 
@@ -123,6 +138,10 @@ describe('loadConfig', () => {
     ['WORKER_ENABLED', '1'],
     ['WORKER_POLL_INTERVAL_MS', '-1'],
     ['WORKER_MAX_ATTEMPTS', '0'],
+    ['ALLOW_EXTERNAL_MODEL', 'yes'],
+    ['MODEL_TIMEOUT_MS', '0'],
+    ['MODEL_MAX_RETRIES', '-1'],
+    ['ANTHROPIC_API_KEY', ''],
   ])('throws ConfigError for invalid %s=%s', (key, value) => {
     expect(configErrorFor({ ...validEnv, [key]: value }).message).toContain(key);
   });
@@ -228,6 +247,90 @@ describe('loadConfig', () => {
       expect(loadConfig({ ...validEnv, PLATFORM_ENV: 'platform-prod' }).workflowApiEnabled).toBe(
         false,
       );
+    });
+  });
+
+  describe('external model switch', () => {
+    it('is off by default', () => {
+      expect(loadConfig(validEnv).ai.allowExternalModel).toBe(false);
+    });
+
+    it.each(['local', 'test'])('can be turned on with a key when PLATFORM_ENV is %s', (env) => {
+      const config = loadConfig({
+        ...validEnv,
+        PLATFORM_ENV: env,
+        ALLOW_EXTERNAL_MODEL: 'true',
+        ANTHROPIC_API_KEY: FAKE_API_KEY,
+      });
+
+      expect(config.ai.allowExternalModel).toBe(true);
+      expect(config.ai.anthropicApiKey).toBe(FAKE_API_KEY);
+    });
+
+    it.each(['platform-dev', 'platform-prod'])('refuses ALLOW_EXTERNAL_MODEL in %s', (env) => {
+      const error = configErrorFor({
+        ...validEnv,
+        PLATFORM_ENV: env,
+        ALLOW_EXTERNAL_MODEL: 'true',
+        ANTHROPIC_API_KEY: FAKE_API_KEY,
+      });
+
+      expect(error.message).toContain('ALLOW_EXTERNAL_MODEL');
+    });
+
+    it('refuses ALLOW_EXTERNAL_MODEL when NODE_ENV is production', () => {
+      const error = configErrorFor({
+        ...validEnv,
+        NODE_ENV: 'production',
+        ALLOW_EXTERNAL_MODEL: 'true',
+        ANTHROPIC_API_KEY: FAKE_API_KEY,
+      });
+
+      expect(error.message).toContain('ALLOW_EXTERNAL_MODEL');
+    });
+
+    it('requires ANTHROPIC_API_KEY when the switch is on', () => {
+      const error = configErrorFor({ ...validEnv, ALLOW_EXTERNAL_MODEL: 'true' });
+
+      expect(error.message).toContain('ANTHROPIC_API_KEY');
+    });
+
+    it('accepts a key in a deployed environment while the switch stays off', () => {
+      const config = loadConfig({
+        ...validEnv,
+        PLATFORM_ENV: 'platform-dev',
+        ANTHROPIC_API_KEY: FAKE_API_KEY,
+      });
+
+      expect(config.ai.allowExternalModel).toBe(false);
+    });
+
+    it('never echoes the API key in an error', () => {
+      const error = configErrorFor({
+        ...validEnv,
+        PLATFORM_ENV: 'platform-dev',
+        ALLOW_EXTERNAL_MODEL: 'true',
+        ANTHROPIC_API_KEY: FAKE_API_KEY,
+      });
+
+      expect(error.message).not.toContain(FAKE_API_KEY);
+    });
+
+    it('reads model timeout, retries and file locations', () => {
+      const config = loadConfig({
+        ...validEnv,
+        MODEL_TIMEOUT_MS: '5000',
+        MODEL_MAX_RETRIES: '0',
+        MODELS_FILE: 'x/models.yaml',
+        ROUTING_FILE: 'x/routing.yaml',
+      });
+
+      expect(config.ai).toMatchObject({
+        timeoutMs: 5000,
+        maxRetries: 0,
+        modelsFile: 'x/models.yaml',
+        routingFile: 'x/routing.yaml',
+      });
     });
   });
 

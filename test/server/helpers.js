@@ -33,6 +33,15 @@ export const testConfig = {
     maxAttempts: 5,
     leaseMs: 60000,
   },
+  ai: {
+    allowExternalModel: false,
+    anthropicApiKey: undefined,
+    briefModel: 'brief-model-test',
+    timeoutMs: 1000,
+    maxRetries: 0,
+    modelsFile: join(import.meta.dirname, '../../config/models.yaml'),
+    routingFile: join(import.meta.dirname, '../../config/routing.yaml'),
+  },
 };
 
 /**

@@ -2,7 +2,8 @@
 
 /** @import { CompletionRequest, CompletionResult, ContentBlock, ModelProvider, ProviderCapabilities } from './contracts.js' */
 
-const DEFAULT_STUB_ID = 'stub';
+/** ID of the offline stub provider: the only provider that is not an external model. */
+export const STUB_PROVIDER_ID = 'stub';
 const DEFAULT_TEXT_REPLY = 'Stub reply.';
 /** Nominal context size so callers that budget tokens have a number to work with. */
 const STUB_MAX_CONTEXT_TOKENS = 200_000;
@@ -42,7 +43,7 @@ function replyContent(request, reply) {
  * @param {StubProviderOptions} [options] ID and reply function.
  * @returns {StubProvider} The stub provider.
  */
-export function createStubProvider({ id = DEFAULT_STUB_ID, reply } = {}) {
+export function createStubProvider({ id = STUB_PROVIDER_ID, reply } = {}) {
   /** @type {CompletionRequest[]} */
   const requests = [];
   /** @type {ProviderCapabilities} */
