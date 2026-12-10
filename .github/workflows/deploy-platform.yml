@@ -87,6 +87,13 @@ jobs:
           docker build --build-arg "APP_VERSION=${COMMIT_SHA}" -t "${image}" .
           docker push "${image}"
 
+      # Long-lived secrets in a stack of their own: destroying the platform stack to pause dev
+      # never deletes them. The key's value is set by hand (README); it stays unused while
+      # ALLOW_EXTERNAL_MODEL is false.
+      - name: Deploy SecretsStack
+        working-directory: infra
+        run: npx cdk deploy "ai-sdlc-platform-secrets-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" --require-approval never
+
       - name: Deploy PlatformStack
         working-directory: infra
         run: >-

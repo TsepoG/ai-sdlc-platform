@@ -1,5 +1,5 @@
 // @ts-check
-import { CfnOutput, Duration, SecretValue, Stack } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Stack } from 'aws-cdk-lib';
 import { Port, SubnetType, Vpc } from 'aws-cdk-lib/aws-ec2';
 import { Repository } from 'aws-cdk-lib/aws-ecr';
 import {
@@ -12,7 +12,6 @@ import {
 import { ApplicationLoadBalancedFargateService } from 'aws-cdk-lib/aws-ecs-patterns';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
-import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { createArtifactBucket } from './artifact-bucket.js';
 import { createDatabase, POSTGRES_PORT } from './database.js';
 import {
@@ -28,7 +27,6 @@ const TASK_CPU = 256;
 const TASK_MEMORY_MIB = 512;
 const HEALTH_CHECK_GRACE_SECONDS = 60;
 const HEALTH_CHECK_INTERVAL_SECONDS = 15;
-const PLACEHOLDER_SECRET_VALUE = 'REPLACE_ME_SET_MANUALLY';
 const SUBNET_CIDR_MASK = 24;
 /** Model the Brief stage routes to (config/routing.yaml); priced in config/models.yaml. */
 const BRIEF_MODEL = 'claude-sonnet-5-5';
@@ -39,6 +37,8 @@ const CONTENT_KEY_PREFIX = 'sha256/';
  * @typedef {object} PlatformStackProps
  * @property {keyof typeof ENV_SETTINGS} platformEnv Platform environment name.
  * @property {string} imageTag Image tag (commit SHA) to run from the registry.
+ * @property {import('aws-cdk-lib/aws-secretsmanager').ISecret} anthropicApiKeySecret The model
+ *   API key, from the long-lived secrets stack.
  */
 
 /**
@@ -52,7 +52,7 @@ export class PlatformStack extends Stack {
    * @param {string} id Stack ID.
    * @param {PlatformStackProps & import('aws-cdk-lib').StackProps} props Stack settings.
    */
-  constructor(scope, id, { platformEnv, imageTag, ...stackProps }) {
+  constructor(scope, id, { platformEnv, imageTag, anthropicApiKeySecret, ...stackProps }) {
     super(scope, id, stackProps);
     const settings = ENV_SETTINGS[platformEnv];
 
@@ -73,14 +73,6 @@ export class PlatformStack extends Stack {
         : ContainerInsights.DISABLED,
     });
     const logGroup = new LogGroup(this, 'LogGroup', { retention: RetentionDays.ONE_MONTH });
-
-    // Created here and filled in by hand. Not injected into the task yet: the model provider
-    // route (Anthropic API vs Bedrock) is undecided, and Bedrock would need no key.
-    this.modelApiKeySecret = new Secret(this, 'ModelApiKeySecret', {
-      secretName: `${APP_NAME}/${platformEnv}/model-api-key`,
-      description: 'Model provider API key. Placeholder: set the real value manually.',
-      secretStringValue: SecretValue.unsafePlainText(PLACEHOLDER_SECRET_VALUE),
-    });
 
     this.database = createDatabase(this, {
       vpc,
@@ -138,6 +130,8 @@ export class PlatformStack extends Stack {
           DATABASE_NAME: EcsSecret.fromSecretsManager(dbSecret, 'dbname'),
           DATABASE_USER: EcsSecret.fromSecretsManager(dbSecret, 'username'),
           DATABASE_PASSWORD: EcsSecret.fromSecretsManager(dbSecret, 'password'),
+          // Injected, but unused while ALLOW_EXTERNAL_MODEL is false (above).
+          ANTHROPIC_API_KEY: EcsSecret.fromSecretsManager(anthropicApiKeySecret),
         },
       },
     });

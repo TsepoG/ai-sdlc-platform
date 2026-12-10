@@ -14,9 +14,10 @@ function stackNames(context) {
 }
 
 describe('createApp', () => {
-  it('defaults to platform-dev with registry, platform and OIDC stacks', () => {
+  it('defaults to platform-dev with registry, secrets, platform and OIDC stacks', () => {
     expect(stackNames({})).toEqual([
       'ai-sdlc-platform-registry-platform-dev',
+      'ai-sdlc-platform-secrets-platform-dev',
       'ai-sdlc-platform-platform-dev',
       'ai-sdlc-platform-github-oidc',
     ]);
