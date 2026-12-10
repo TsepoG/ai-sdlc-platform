@@ -1,4 +1,11 @@
 // @ts-check
+import {
+  completeAgentRun,
+  failAgentRun,
+  findDraftingStep,
+  loadAgentInputs,
+  startAgentRun,
+} from './agent-runs.js';
 import { createInitiative } from './create.js';
 import { decide } from './decide.js';
 import { submitPackage } from './packages.js';
@@ -15,6 +22,25 @@ import { getVersion, saveVersion } from './versions.js';
 /** @typedef {import('./decide.js').DecisionResult} DecisionResult */
 /** @typedef {import('./packages.js').SubmittedPackage} SubmittedPackage */
 /** @typedef {import('./queries.js').InitiativeView} InitiativeView */
+/** @typedef {import('./agent-runs.js').DraftingStep} DraftingStep */
+/** @typedef {import('./agent-runs.js').AgentRunStart} AgentRunStart */
+/** @typedef {import('./agent-runs.js').AgentRunOutcome} AgentRunOutcome */
+/** @typedef {import('./agent-runs.js').AgentInputs} AgentInputs */
+/** @typedef {import('./agent-runs.js').ToolRefusalRecord} ToolRefusalRecord */
+
+/**
+ * @typedef {object} AgentRunStore
+ * @property {(stageRunId: string) => Promise<DraftingStep>} findDraftingStep
+ *   The running agent-drafted step of a stage run's current cycle.
+ * @property {(start: AgentRunStart) => Promise<{ agentRunId: string }>} startAgentRun
+ *   Record a run as running, if its step is still drafting.
+ * @property {(step: DraftingStep) => Promise<AgentInputs>} loadAgentInputs
+ *   What the agent drafts from.
+ * @property {(outcome: AgentRunOutcome & { artifacts: import('../ai/index.js').DraftArtifact[], questions: import('../ai/index.js').DraftQuestion[] }) => Promise<{ status: 'succeeded' | 'superseded', outputVersionIds: string[] }>} completeAgentRun
+ *   Save the draft as agent-authored versions, or discard it if the stage moved on.
+ * @property {(outcome: AgentRunOutcome & { errorCode: string }) => Promise<void>} failAgentRun
+ *   Record a failed run with the usage it spent.
+ */
 
 /**
  * @typedef {object} WorkflowService
@@ -49,6 +75,24 @@ import { getVersion, saveVersion } from './versions.js';
  */
 export function createWorkflowService({ pool, stages, contentStore, now = () => new Date() }) {
   return bindService({ pool, stages, contentStore, now });
+}
+
+/**
+ * Create the database side of agent runs, on the same dependencies as the workflow service.
+ * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, now?: () => Date }} deps
+ *   Pool, loaded stages, content store and clock.
+ * @returns {AgentRunStore} The store.
+ */
+export function createAgentRunStore({ pool, stages, contentStore, now = () => new Date() }) {
+  /** @type {WorkflowDeps} */
+  const deps = { pool, stages, contentStore, now };
+  return {
+    findDraftingStep: (stageRunId) => findDraftingStep(deps, stageRunId),
+    startAgentRun: (start) => startAgentRun(deps, start),
+    loadAgentInputs: (step) => loadAgentInputs(deps, step),
+    completeAgentRun: (outcome) => completeAgentRun(deps, outcome),
+    failAgentRun: (outcome) => failAgentRun(deps, outcome),
+  };
 }
 
 /**

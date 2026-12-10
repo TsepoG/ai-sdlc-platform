@@ -22,6 +22,7 @@ export const REVIEWER = { type: 'user', id: 'u-reviewer' };
  * @property {import('../../src/initiatives/index.js').WorkflowService} service Workflow service.
  * @property {import('../db/test-database.js').TestDatabase} db Test database.
  * @property {ReadonlyArray<import('../../src/stages/index.js').StageDefinition>} stages Stages in use.
+ * @property {import('../../src/content/index.js').ContentStore} contentStore Content store in use.
  * @property {(table: string) => Promise<number>} count Row count of a table.
  * @property {() => Promise<void>} close Clean up.
  */
@@ -36,17 +37,15 @@ export async function createHarness({ stagesDir = REAL_STAGES, adjustStages = (s
   const db = await createTestDatabase();
   const dir = await mkdtemp(join(tmpdir(), 'workflow-content-'));
   const stages = adjustStages([...(await loadStages(stagesDir))]);
-  const service = createWorkflowService({
-    pool: db.pool,
-    stages,
-    contentStore: createLocalContentStore({ dir }),
-  });
+  const contentStore = createLocalContentStore({ dir });
+  const service = createWorkflowService({ pool: db.pool, stages, contentStore });
   /** Tables a test may count; the name is checked so no other text reaches the SQL. */
   const countable = new Set(['decisions', 'audit_events', 'review_packages', 'artifact_versions']);
   return {
     service,
     db,
     stages,
+    contentStore,
     async count(table) {
       if (!countable.has(table)) {
         throw new Error(`Not a countable table: ${table}`);
