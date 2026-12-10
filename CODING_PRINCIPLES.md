@@ -145,8 +145,21 @@ and ask.
   and never adds `Co-Authored-By:` or any other trailer naming Claude.
   If a commit comes out with the wrong author, it stops and tells the
   owner instead of rewriting history.
-- One branch and one PR per phase (or smaller). Conventional Commit messages:
+- One branch per PR. Conventional Commit messages:
   `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `ci:`.
+- **Small stacked PRs.** A phase is delivered as a series of small PRs, roughly
+  300–400 changed lines each, tests included, each with green CI. The first PR
+  targets `main`; each later PR targets the previous PR's branch, so it shows
+  only its own changes. The owner merges them in order with "Create a merge
+  commit" (never squash, which breaks the stack), then clicks **Update branch**
+  on the next PR once GitHub has retargeted it to `main`. CI runs on pull
+  requests whatever their base branch.
+- **Plain-language PR descriptions.** Every PR description starts with an
+  **In plain words** section: three to six short sentences for someone who
+  isn't reading the code — what changed, why it matters and what it means for
+  the platform, with no jargon unless it is explained in a line. The technical
+  sections of `.github/pull_request_template.md` follow, including **Stack**
+  (the PRs before and after this one).
 - Small, focused commits that each leave `npm run verify` passing.
 - A PR description states what changed, how it was tested, and which phase
   acceptance criteria it meets. CI and the SonarQube quality gate must be green
