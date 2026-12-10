@@ -70,9 +70,11 @@ stop and ask rather than choosing.
     in a deployed environment is a Phase 05 decision that needs security
     sign-off. The key lives in the long-lived `ai-sdlc-platform-secrets-<env>`
     stack.
-  - Separation of duties: only people who created or edited a packaged
-    artifact, or submitted the package, can't decide its gates; supplying a
-    source version doesn't count (owner's decision, Phase 03).
+  - Separation of duties is a setting, `SEPARATION_OF_DUTIES`
+    (`off` | `editors` | `editors-and-submitters`), default `off` for now
+    (owner's decision, ADR 0006). The role check always applies, and the
+    decision audit event records whether the decider edited or submitted the
+    package. Supplying a source version never counts as editing.
 
 ## Non-negotiables (summary — details in CODING_PRINCIPLES.md §10)
 
