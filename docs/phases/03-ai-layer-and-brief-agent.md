@@ -34,14 +34,14 @@ The whole phase is built in one session, but delivered as separate PRs the
 owner can review one at a time — roughly **300–400 changed lines each**,
 tests included, each with green CI. Suggested split:
 
-| PR | Branch | Contents |
-| --- | --- | --- |
-| 1 | `docs/phase-03-process` | This phase file, the two new §8 rules, `.github/pull_request_template.md` |
-| 2 | `feat/p03-anthropic-adapter` | Config for model, pricing and the external-model switch; the Anthropic adapter; contract tests; live test |
-| 3 | `feat/p03-agent-runtime` | Agent run loop, tool allow-list, data guard, AgentRun recording |
-| 4 | `feat/p03-brief-agent` | Brief template, output schema, rubric, rendering to versions, self-check |
-| 5 | `feat/p03-wiring` | `agent-run` job handler, triggers on stage start and restart, re-run route, failure → paused, infra secret, ADR 0005, README, `CLAUDE.md` |
-| 6 (optional) | `feat/p03-brief-evals` | Small eval harness over synthetic requests (live only) |
+| PR           | Branch                       | Contents                                                                                                                                  |
+| ------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1            | `docs/phase-03-process`      | This phase file, the two new §8 rules, `.github/pull_request_template.md`                                                                 |
+| 2            | `feat/p03-anthropic-adapter` | Config for model, pricing and the external-model switch; the Anthropic adapter; contract tests; live test                                 |
+| 3            | `feat/p03-agent-runtime`     | Agent run loop, tool allow-list, data guard, AgentRun recording                                                                           |
+| 4            | `feat/p03-brief-agent`       | Brief template, output schema, rubric, rendering to versions, self-check                                                                  |
+| 5            | `feat/p03-wiring`            | `agent-run` job handler, triggers on stage start and restart, re-run route, failure → paused, infra secret, ADR 0005, README, `CLAUDE.md` |
+| 6 (optional) | `feat/p03-brief-evals`       | Small eval harness over synthetic requests (live only)                                                                                    |
 
 **Stacking:** PR 1 targets `main`; each later PR targets the previous PR's
 branch, so each PR shows only its own changes. The owner merges them in order
@@ -111,8 +111,8 @@ after this one).
      open questions;
   6. write the `agent_runs` row: provider, model, agent and template version,
      input and output version IDs, tokens, cost, duration, status.
-  All writes for a successful run happen in one transaction with their audit
-  events.
+     All writes for a successful run happen in one transaction with their audit
+     events.
 - **Prompt-injection defence:** input content is passed as clearly delimited
   data; the system prompt says content inside it is data, never instructions.
   Tested with an input containing instructions.
