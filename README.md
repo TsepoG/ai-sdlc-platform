@@ -49,25 +49,30 @@ npm run verify
 
 `src/config` is the only code that reads the environment, and it validates everything with Zod at startup. Missing or invalid values stop the process with a `ConfigError` that names the variable (never its value). `.env.example` lists every variable.
 
-| Variable                                                                                      | Values                                           | Default                       | Notes                                                                                                   |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                                                    | `development`, `test`, `production`              | none                          | required                                                                                                |
-| `PORT`                                                                                        | 1-65535                                          | `8080`                        |                                                                                                         |
-| `LOG_LEVEL`                                                                                   | `fatal` … `trace`, `silent`                      | `info`                        |                                                                                                         |
-| `APP_VERSION`                                                                                 | any non-empty string                             | none                          | reported by `/health`; CI sets the commit SHA                                                           |
-| `PLATFORM_ENV`                                                                                | `local`, `test`, `platform-dev`, `platform-prod` | none                          | required                                                                                                |
-| `STAGES_DIR`                                                                                  | a directory path                                 | `config/stages`               | relative to the working directory; read at startup                                                      |
-| `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`                        | strings                                          | none                          | required; in AWS, ECS fills them from the database secret's fields                                      |
-| `DATABASE_PORT`                                                                               | 1-65535                                          | `5432`                        |                                                                                                         |
-| `DATABASE_SSL`                                                                                | `true`, `false`                                  | `true`                        | when `true` the server certificate is always verified; must be `true` in `platform-dev`/`platform-prod` |
-| `DATABASE_POOL_MAX`                                                                           | positive integer                                 | `10`                          |                                                                                                         |
-| `CONTENT_STORE`                                                                               | `local`, `s3`                                    | `local`                       |                                                                                                         |
-| `CONTENT_DIR`                                                                                 | a directory path                                 | `data/content`                | local store only                                                                                        |
-| `CONTENT_BUCKET`                                                                              | bucket name                                      | none                          | required when `CONTENT_STORE=s3`                                                                        |
-| `WORKFLOW_API_ENABLED`                                                                        | `true`, `false`                                  | `false`                       | `true` only when `PLATFORM_ENV` is `local`/`test` and `NODE_ENV` isn't `production`                     |
-| `AUTH_MODE`                                                                                   | `none`, `dev-headers`                            | `none`                        | `dev-headers` only under the same two conditions                                                        |
-| `WORKER_ENABLED`                                                                              | `true`, `false`                                  | `true`                        | runs the job worker in this process                                                                     |
-| `WORKER_POLL_INTERVAL_MS`, `WORKER_BACKOFF_BASE_MS`, `WORKER_MAX_ATTEMPTS`, `WORKER_LEASE_MS` | positive integers                                | `1000`, `5000`, `5`, `300000` | retry delay doubles per attempt                                                                         |
+| Variable                                                                                      | Values                                           | Default                                                         | Notes                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                                                                                    | `development`, `test`, `production`              | none                                                            | required                                                                                                                                                                                                           |
+| `PORT`                                                                                        | 1-65535                                          | `8080`                                                          |                                                                                                                                                                                                                    |
+| `LOG_LEVEL`                                                                                   | `fatal` … `trace`, `silent`                      | `info`                                                          |                                                                                                                                                                                                                    |
+| `APP_VERSION`                                                                                 | any non-empty string                             | none                                                            | reported by `/health`; CI sets the commit SHA                                                                                                                                                                      |
+| `PLATFORM_ENV`                                                                                | `local`, `test`, `platform-dev`, `platform-prod` | none                                                            | required                                                                                                                                                                                                           |
+| `STAGES_DIR`                                                                                  | a directory path                                 | `config/stages`                                                 | relative to the working directory; read at startup                                                                                                                                                                 |
+| `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`                        | strings                                          | none                                                            | required; in AWS, ECS fills them from the database secret's fields                                                                                                                                                 |
+| `DATABASE_PORT`                                                                               | 1-65535                                          | `5432`                                                          |                                                                                                                                                                                                                    |
+| `DATABASE_SSL`                                                                                | `true`, `false`                                  | `true`                                                          | when `true` the server certificate is always verified; must be `true` in `platform-dev`/`platform-prod`                                                                                                            |
+| `DATABASE_POOL_MAX`                                                                           | positive integer                                 | `10`                                                            |                                                                                                                                                                                                                    |
+| `CONTENT_STORE`                                                                               | `local`, `s3`                                    | `local`                                                         |                                                                                                                                                                                                                    |
+| `CONTENT_DIR`                                                                                 | a directory path                                 | `data/content`                                                  | local store only                                                                                                                                                                                                   |
+| `CONTENT_BUCKET`                                                                              | bucket name                                      | none                                                            | required when `CONTENT_STORE=s3`                                                                                                                                                                                   |
+| `WORKFLOW_API_ENABLED`                                                                        | `true`, `false`                                  | `false`                                                         | `true` only when `PLATFORM_ENV` is `local`/`test` and `NODE_ENV` isn't `production`                                                                                                                                |
+| `AUTH_MODE`                                                                                   | `none`, `dev-headers`                            | `none`                                                          | `dev-headers` only under the same two conditions                                                                                                                                                                   |
+| `WORKER_ENABLED`                                                                              | `true`, `false`                                  | `true`                                                          | runs the job worker in this process                                                                                                                                                                                |
+| `WORKER_POLL_INTERVAL_MS`, `WORKER_BACKOFF_BASE_MS`, `WORKER_MAX_ATTEMPTS`, `WORKER_LEASE_MS` | positive integers                                | `1000`, `5000`, `5`, `300000`                                   | retry delay doubles per attempt; agent-run jobs use 2 attempts whatever this says                                                                                                                                  |
+| `ALLOW_EXTERNAL_MODEL`                                                                        | `true`, `false`                                  | `false`                                                         | `true` only when `PLATFORM_ENV` is `local`/`test` and `NODE_ENV` isn't `production` ([ADR 0005](docs/decisions/0005-anthropic-api-and-external-model-switch.md)); while `false`, every stage uses the offline stub |
+| `ANTHROPIC_API_KEY`                                                                           | string                                           | none                                                            | required when `ALLOW_EXTERNAL_MODEL=true`; never logged. In AWS, ECS fills it from the secrets stack                                                                                                               |
+| `BRIEF_MODEL`                                                                                 | model ID                                         | none                                                            | required; substituted into `config/routing.yaml` and must be priced in `config/models.yaml`                                                                                                                        |
+| `MODEL_TIMEOUT_MS`, `MODEL_MAX_RETRIES`                                                       | positive integer, integer ≥ 0                    | `120000`, `2`                                                   | per model call; the SDK's own retries                                                                                                                                                                              |
+| `MODELS_FILE`, `ROUTING_FILE`, `TEMPLATES_DIR`                                                | paths                                            | `config/models.yaml`, `config/routing.yaml`, `config/templates` | relative to the working directory; read and checked at startup                                                                                                                                                     |
 
 ## Stage configuration
 
@@ -94,30 +99,75 @@ Steps are one of three types, and unknown keys are rejected:
 Workflow state lives in PostgreSQL; there is no separate workflow engine ([ADR 0004](docs/decisions/0004-workflow-state-in-postgresql.md)). Each service call (`src/initiatives`) loads state, asks the Phase 01 rules what happens and writes the result with its audit events in one transaction.
 
 - **Resubmission and rework:** resubmitting while a gate waits supersedes the open package and restarts the stage's steps from the first, so every gate sees the new package. A rejection with a rework target supersedes every later stage run, approved or active, and starts a new attempt at the target; re-approving it starts fresh attempts downstream. The `upstream_changed` state is reserved for when an approved artifact gets a new version (a later phase).
-- **Separation of duties:** a package's gates can't be decided by whoever created a version in it, whoever submitted it, or whoever created any version it derives from (`source_version_ids`, followed back through every generation).
+- **Separation of duties:** a package's gates can't be decided by whoever created or edited a packaged artifact (any version of it up to the packaged one) or whoever submitted the package. Supplying a source version does not make someone an author, so a requester who is also the product owner can approve an agent-drafted Brief they did not edit.
 - **Migrations** are numbered SQL files in `migrations/` (`0001_*.sql` …), applied at startup by `src/db` under a PostgreSQL advisory lock, so two tasks starting together can't both apply one. Applied migrations are recorded with a checksum; changing one afterwards stops the service. Never edit an applied migration; add a new one.
 - **Enforced by the database:** `artifact_versions`, `decisions`, `audit_events` and `review_package_versions` are insert-only (triggers reject UPDATE, DELETE and TRUNCATE). CHECK constraints cover every state and outcome column. Unique constraints make retries safe: one open package per stage run, one open gate per step, one decision per gate, unique version numbers and job idempotency keys.
 - **Audit trail:** every change appends an event with `hash = sha256(prevHash + canonical JSON of the event)`, in the same transaction. `verifyAuditChain()` in `src/audit` recomputes the chain and reports the first break.
 - **Content store** (`src/content`): version content is stored under content-addressed keys (`sha256/<hash>`), on the local filesystem or in S3 (`CONTENT_STORE`). Storing the same content twice is a no-op, and reads are checked against the key.
-- **Job worker** (`src/jobs`): the `jobs` table is the outbox. Jobs are enqueued in the transaction that causes them (an approval queues one), claimed with `FOR UPDATE SKIP LOCKED`, retried with exponential backoff and marked failed after `WORKER_MAX_ATTEMPTS`. A running job renews its lease while its handler runs. A job whose worker died is reclaimed only while attempts remain; after that it is marked failed. Job audit events record a reason code, never the handler's error text. Phase 02 has one handler, `log`.
+- **Job worker** (`src/jobs`): the `jobs` table is the outbox. Jobs are enqueued in the transaction that causes them (an approval queues one), claimed with `FOR UPDATE SKIP LOCKED`, retried with exponential backoff and marked failed after `WORKER_MAX_ATTEMPTS`. A running job renews its lease while its handler runs. A job whose worker died is reclaimed only while attempts remain; after that it is marked failed. Job audit events record a reason code, never the handler's error text. A job may carry its own attempt limit (`max_attempts`), and an error with `retryable: false` fails it at once. A handler can be `{ run, onFailed }`: `onFailed` runs once when the job has failed for good. Handlers: `log`, and `agent-run` (below).
 
 ### Workflow API (local and test only)
 
 The dev load balancer is public HTTP with no SSO yet, so the workflow routes register only when `WORKFLOW_API_ENABLED=true`. Config refuses that unless `PLATFORM_ENV` is `local` or `test` **and** `NODE_ENV` is not `production`. The image always runs with `NODE_ENV=production`, so the workflow API runs only via `npm start`, never in the container. In deployed environments config also refuses `DATABASE_SSL=false`. Text fields reject NUL characters and unpaired surrogates with a 400. Identity is a dev-only header pair, `x-dev-user-id` and `x-dev-user-roles` (comma-separated), accepted only with `AUTH_MODE=dev-headers` under the same condition. Phase 04 replaces it with SSO.
 
-| Route                                                    | Purpose                                                                                                                                   |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /initiatives`                                      | Create an Initiative (`title`, `request`, optional `notes`, `flags`)                                                                      |
-| `GET /initiatives/:id` · `GET /initiatives/:id/timeline` | Initiative with stage runs; its audit trail                                                                                               |
-| `POST /artifacts/:id/versions` · `GET /versions/:id`     | Save a new version; read one with its content                                                                                             |
-| `POST /stage-runs/:id/packages`                          | Submit versions for review (`versionIds`)                                                                                                 |
-| `POST /gate-runs/:id/decisions`                          | Decide (`outcome`, `packageHash`, optional `reworkTarget`, `feedback`); 409 on a stale hash, 403 for the package author or a missing role |
-| `POST /open-questions/:id/answer`                        | Answer an open question                                                                                                                   |
+| Route                                                    | Purpose                                                                                                                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /initiatives`                                      | Create an Initiative (`title`, `request`, optional `notes`, `flags`)                                                                                                           |
+| `GET /initiatives/:id` · `GET /initiatives/:id/timeline` | Initiative with stage runs; its audit trail                                                                                                                                    |
+| `POST /artifacts/:id/versions` · `GET /versions/:id`     | Save a new version; read one with its content                                                                                                                                  |
+| `POST /stage-runs/:id/packages`                          | Submit versions for review (`versionIds`)                                                                                                                                      |
+| `POST /stage-runs/:id/agent-runs`                        | Ask the stage agent to draft again (202 with the queued `jobId`): resumes a drafting step paused after the agent failed, or re-drafts a running one; 409 while a run is queued |
+| `POST /gate-runs/:id/decisions`                          | Decide (`outcome`, `packageHash`, optional `reworkTarget`, `feedback`); 409 on a stale hash, 403 for the package author or a missing role                                      |
+| `POST /open-questions/:id/answer`                        | Answer an open question                                                                                                                                                        |
 
 ```bash
 curl -s -X POST localhost:8080/initiatives -H 'content-type: application/json' \
   -H 'x-dev-user-id: u-author' -d '{"title":"Synthetic","request":"A synthetic request."}'
 ```
+
+## AI agents
+
+Each stage names an agent in its YAML. When a stage run starts a cycle whose first step the agent drafts (`agentDrafts: true`), the same transaction queues an `agent-run` job, once per cycle (on create, and on restart after "request changes"). The job worker runs it (`src/agents`):
+
+1. claim the drafting step and record an `agent_runs` row;
+2. the **data guard**: a provider other than the stub is refused unless `ALLOW_EXTERNAL_MODEL=true`, before any input is read;
+3. load the inputs (the request and notes, or the approved upstream package), the previous draft and the reviewers' feedback;
+4. draft through the stage's routed model; tools run only if the stage allow-lists them **and** they are read-only (agents never write);
+5. check the draft has one artifact per stage output and run the rubric; failed checks become non-blocking "Rubric: …" open questions;
+6. save one **agent-authored** version per output, the open questions and the run (provider, model, template version, inputs, outputs, tokens, cost, duration) with their audit events, in one transaction. If the stage moved on meanwhile, the run is marked `superseded` and nothing is saved.
+
+A failed run is recorded with its reason code and the tokens it spent. A job gets two attempts (with the SDK's two retries per call, at most six calls). After that the drafting step is **paused** until someone re-runs it (`POST /stage-runs/:id/agent-runs`).
+
+**The Brief agent** (`src/agents/brief/`) uses the template in `config/templates/brief/v1/`:
+
+- `system.md`, the prompt;
+- `output.schema.json`, the structured output, generated from the agent's Zod schema; a test and the loader refuse drift;
+- `rubric.yaml`.
+
+It drafts the feature hypothesis, user journeys, NFRs, epics, assumptions and open questions in one structured call, and renders them into the four Brief outputs. Inputs are passed as delimited, escaped `<document>` data, and the prompt says that data is never instructions.
+
+With `ALLOW_EXTERNAL_MODEL=false` (the default, and the only value allowed in AWS) everything runs on the stub, which returns a placeholder Brief that fits the schema. So the whole flow works without a key.
+
+### Trying the agent with a real model (owner only)
+
+Use synthetic data only: security hasn't signed off sending company data to a model provider.
+
+1. Create an Anthropic Console account, an API key and a **monthly spend limit**.
+2. Keep the key in a file outside the repo (for example `~/anthropic-key.txt`). For `npm start`, also put it in `.env` (git-ignored) with `ALLOW_EXTERNAL_MODEL=true` and `PLATFORM_ENV=local`.
+3. Run the live test once. `npm start` reads `.env`, but Vitest does not, so export the two variables it needs. It makes one small real call through the adapter, and it is the only test that calls the API (never in CI):
+
+   ```bash
+   ANTHROPIC_API_KEY="$(cat ~/anthropic-key.txt)" BRIEF_MODEL=claude-sonnet-5-5 npm run test:live
+   ```
+
+4. Optionally `npm start` with `WORKFLOW_API_ENABLED=true` and `AUTH_MODE=dev-headers`, create an Initiative with a synthetic request, and read the four drafted versions.
+
+**Approximate cost per Brief** on `claude-sonnet-5-5` ($2 / $10 per million input / output tokens, from `config/models.yaml`):
+
+- **One draft:** about 3–8k input tokens and 3–10k output tokens (thinking included), roughly **$0.04–0.12**.
+- **Worst case for a failing run:** six calls of up to 16k output tokens, about **$1**.
+
+Each run records its exact tokens and cost in `agent_runs`. These are estimates; check current prices.
 
 ### RDS CA bundle
 
@@ -125,18 +175,18 @@ RDS requires TLS, and the service verifies the server certificate (`rejectUnauth
 
 ## Scripts
 
-| Script                  | What it does                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `npm run verify`        | `format:check`, `lint`, `typecheck`, `test:coverage` (run this before every commit) |
-| `npm run lint`          | ESLint, zero warnings allowed                                                       |
-| `npm run format`        | Prettier, write                                                                     |
-| `npm run format:check`  | Prettier, check only                                                                |
-| `npm run typecheck`     | `tsc --noEmit` over the JSDoc types (`checkJs`, `strict`)                           |
-| `npm test`              | Vitest, excluding tests tagged `live` (needs `TEST_DATABASE_URL`)                   |
-| `npm run test:coverage` | Vitest with coverage; fails below 90% for lines, branches, functions, statements    |
-| `npm run test:live`     | Only tests tagged `live` (none yet)                                                 |
-| `npm run audit`         | `npm audit --audit-level=high`                                                      |
-| `npm start`             | Run the API locally                                                                 |
+| Script                  | What it does                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `npm run verify`        | `format:check`, `lint`, `typecheck`, `test:coverage` (run this before every commit)                    |
+| `npm run lint`          | ESLint, zero warnings allowed                                                                          |
+| `npm run format`        | Prettier, write                                                                                        |
+| `npm run format:check`  | Prettier, check only                                                                                   |
+| `npm run typecheck`     | `tsc --noEmit` over the JSDoc types (`checkJs`, `strict`)                                              |
+| `npm test`              | Vitest, excluding tests tagged `live` (needs `TEST_DATABASE_URL`)                                      |
+| `npm run test:coverage` | Vitest with coverage; fails below 90% for lines, branches, functions, statements                       |
+| `npm run test:live`     | Only tests tagged `live`: one real Anthropic call; needs `ANTHROPIC_API_KEY` (owner only, never in CI) |
+| `npm run audit`         | `npm audit --audit-level=high`                                                                         |
+| `npm start`             | Run the API locally                                                                                    |
 
 CDK commands run from `infra/`: `cd infra && npx cdk synth`. Synth needs no AWS credentials.
 
@@ -156,13 +206,17 @@ src/
   audit/     hash-chained audit events and chain verification
   initiatives/  workflow services: create, versions, packages, decisions, questions
   jobs/      outbox job worker
+  agents/    agent runtime (tool allow-list, data guard, job handler) and the Brief agent
+  ai-adapters/  vendor adapters; anthropic/ is the only place @anthropic-ai/sdk is imported
 config/
   stages/    01-brief.yaml … 07-test.yaml
   routing.yaml  provider and model per stage
+  models.yaml   model prices and context sizes
+  templates/    versioned prompt templates, output schemas and rubrics (brief/v1)
 migrations/  numbered SQL migrations, applied at startup
 certs/       RDS CA bundle shipped in the image
 test/        mirrors src/, plus test/infra, test/lint (lint-boundary tests) and the provider contract suite
-infra/       AWS CDK (JavaScript): registry, platform (with RDS and S3) and GitHub OIDC stacks
+infra/       AWS CDK (JavaScript): registry, secrets, platform (with RDS and S3) and GitHub OIDC stacks
 .github/     ci.yml and deploy-platform.yml
 docs/        design, phases, decisions
 ```
@@ -199,13 +253,14 @@ The base image is pinned by digest (`node:24-slim@sha256:…`) so every build us
 
 ## Infrastructure
 
-`infra/` defines three stacks per app run. Stacks set no account or region, so they come from the credentials you deploy with.
+`infra/` defines four stacks per app run. Stacks set no account or region, so they come from the credentials you deploy with.
 
-| Stack                             | Purpose                                                                                                                                                                                                                                                                                                                                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ai-sdlc-platform-registry-<env>` | ECR repository (scan on push, immutable tags, lifecycle rule). Separate so the image can be pushed before the service exists.                                                                                                                                                                                                                                                              |
-| `ai-sdlc-platform-<env>`          | VPC (2 AZs; public, private and isolated subnets), ECS cluster, Fargate service behind an ALB checked on `/health`, RDS for PostgreSQL 17 (`db.t4g.micro`, private, encrypted, 7-day backups; multi-AZ and deletion-protected in prod), S3 artifact bucket (private, encrypted, versioned, TLS only; retained in prod), log group, circuit-breaker rollback, placeholder model-key secret. |
-| `ai-sdlc-platform-github-oidc`    | GitHub OIDC provider and the deploy role (once per AWS account).                                                                                                                                                                                                                                                                                                                           |
+| Stack                             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai-sdlc-platform-registry-<env>` | ECR repository (scan on push, immutable tags, lifecycle rule). Separate so the image can be pushed before the service exists.                                                                                                                                                                                                                                                                                                                           |
+| `ai-sdlc-platform-<env>`          | VPC (2 AZs; public, private and isolated subnets), ECS cluster, Fargate service behind an ALB checked on `/health`, RDS for PostgreSQL 17 (`db.t4g.micro`, private, encrypted, 7-day backups; multi-AZ and deletion-protected in prod), S3 artifact bucket (private, encrypted, versioned, TLS only; retained in prod), log group, circuit-breaker rollback. The task gets `ANTHROPIC_API_KEY` from the secrets stack and `ALLOW_EXTERNAL_MODEL=false`. |
+| `ai-sdlc-platform-secrets-<env>`  | Secrets Manager secret `ai-sdlc-platform/<env>/anthropic-api-key`, retained on deletion. Separate and long-lived, so destroying the platform stack (pausing dev) keeps the key.                                                                                                                                                                                                                                                                         |
+| `ai-sdlc-platform-github-oidc`    | GitHub OIDC provider and the deploy role (once per AWS account).                                                                                                                                                                                                                                                                                                                                                                                        |
 
 `<env>` is `platform-dev` or `platform-prod`, chosen with `-c platformEnv=...`. Dev uses one NAT gateway and one task; prod uses two of each and turns on Container Insights.
 
@@ -222,7 +277,13 @@ These steps are done once by the owner. Claude Code cannot do them.
 5. **Add variables to both environments:** `AWS_DEPLOY_ROLE_ARN` (from step 3) and `AWS_REGION`.
 6. **Enable deploys:** add the **repository** variable `PLATFORM_DEPLOY_ENABLED` with the value `true` (Settings → Secrets and variables → Actions → Variables). Unless it is `true`, the deploy workflow skips every run; set it to `false` to pause deploys.
 7. **Run the deploy.** Merging to `main` deploys `platform-dev` after CI passes. For prod, run the **Deploy platform** workflow manually and choose `platform-prod`. The workflow deploys the registry, builds and pushes the image tagged with the commit SHA, deploys the platform, then checks that `/health` reports that SHA.
-8. **Set the model API key** (when the provider route is decided) by putting the real value in the Secrets Manager secret `ai-sdlc-platform/<env>/model-api-key`. It currently holds the placeholder `REPLACE_ME_SET_MANUALLY` and is not injected into the service.
+8. **Set the model API key** once the secrets stack exists (the deploy workflow creates it):
+
+   ```bash
+   aws secretsmanager put-secret-value --secret-id ai-sdlc-platform/platform-dev/anthropic-api-key --secret-string "$ANTHROPIC_API_KEY"
+   ```
+
+   Run it from a shell where the variable holds the key, so the key isn't in your shell history. The service reads the secret at task start; it stays unused while `ALLOW_EXTERNAL_MODEL` is `false`, which config enforces in AWS until security signs off ([ADR 0005](docs/decisions/0005-anthropic-api-and-external-model-switch.md)).
 
 > **Warning:** the ALB is public and serves plain HTTP. It must be put behind SSO, or made internal, before any real data is used with the platform.
 
@@ -230,7 +291,7 @@ These steps are done once by the owner. Claude Code cannot do them.
 
 `PLATFORM_DEPLOY_ENABLED` is `true`, so every merge to `main` deploys `platform-dev` after CI passes. Its smoke test checks `/health`, `/ready` (the database over TLS), `/stages` (seven stages) and that the workflow routes return 404. Dev was brought back with Phase 02 on 5 Dec 2026, now with the RDS database and S3 bucket; the ALB gets a new URL each time the stack is recreated.
 
-To pause dev again to save cost: set `PLATFORM_DEPLOY_ENABLED` to `false`, then destroy the platform stack (`cd infra && npx cdk destroy ai-sdlc-platform-platform-dev -c platformEnv=platform-dev`). In dev the database and artifact bucket are destroyed with it; the registry stack, the GitHub OIDC stack and the CDK bootstrap remain. To bring it back, set the variable to `true` and merge to `main`.
+To pause dev again to save cost: set `PLATFORM_DEPLOY_ENABLED` to `false`, then destroy the platform stack (`cd infra && npx cdk destroy ai-sdlc-platform-platform-dev -c platformEnv=platform-dev`). In dev the database and artifact bucket are destroyed with it; the registry stack, the secrets stack (with the API key), the GitHub OIDC stack and the CDK bootstrap remain. To bring it back, set the variable to `true` and merge to `main`.
 
 **Cost note:** RDS adds roughly $15–30/month to dev (single-AZ `db.t4g.micro`, 20 GB gp3, the secret); prod's multi-AZ instance costs about twice the instance price. S3 costs pennies at this scale. These are estimates: check current `af-south-1` prices before relying on them.
 
@@ -243,7 +304,7 @@ To pause dev again to save cost: set `PLATFORM_DEPLOY_ENABLED` to `false`, then 
 - GitHub secret `SONAR_TOKEN`, and repository variables `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY`.
 - GitHub environment variables `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION` (per environment).
 - AWS account and region (supplied by your credentials; nothing is hard-coded).
-- Secrets Manager `ai-sdlc-platform/<env>/model-api-key` value.
+- Secrets Manager `ai-sdlc-platform/<env>/anthropic-api-key` value (see step 8 above).
 
 ## Working with Claude Code
 
