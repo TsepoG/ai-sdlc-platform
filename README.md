@@ -156,9 +156,21 @@ Use synthetic data only: security hasn't signed off sending company data to a mo
 2. Keep the key in a file outside the repo (for example `~/anthropic-key.txt`). For `npm start`, also put it in `.env` (git-ignored) with `ALLOW_EXTERNAL_MODEL=true` and `PLATFORM_ENV=local`.
 3. Run the live test once. `npm start` reads `.env`, but Vitest does not, so export the two variables it needs. It makes one small real call through the adapter, and it is the only test that calls the API (never in CI):
 
+   macOS or Linux (bash, zsh):
+
    ```bash
    ANTHROPIC_API_KEY="$(cat ~/anthropic-key.txt)" BRIEF_MODEL=claude-sonnet-5-5 npm run test:live
    ```
+
+   Windows PowerShell (the variables last until you close that window):
+
+   ```powershell
+   $env:ANTHROPIC_API_KEY = Get-Content -Raw "$HOME\anthropic-key.txt"
+   $env:BRIEF_MODEL = 'claude-sonnet-5-5'
+   npm run test:live
+   ```
+
+   Either way the key is read from the file, so it never appears in your shell history.
 
 4. Optionally `npm start` with `WORKFLOW_API_ENABLED=true` and `AUTH_MODE=dev-headers`, create an Initiative with a synthetic request, and read the four drafted versions.
 
@@ -279,11 +291,19 @@ These steps are done once by the owner. Claude Code cannot do them.
 7. **Run the deploy.** Merging to `main` deploys `platform-dev` after CI passes. For prod, run the **Deploy platform** workflow manually and choose `platform-prod`. The workflow deploys the registry, builds and pushes the image tagged with the commit SHA, deploys the platform, then checks that `/health` reports that SHA.
 8. **Set the model API key** once the secrets stack exists (the deploy workflow creates it):
 
+   macOS or Linux:
+
    ```bash
-   aws secretsmanager put-secret-value --secret-id ai-sdlc-platform/platform-dev/anthropic-api-key --secret-string "$ANTHROPIC_API_KEY"
+   aws secretsmanager put-secret-value --secret-id ai-sdlc-platform/platform-dev/anthropic-api-key --secret-string file://$HOME/anthropic-key.txt --profile <your-admin-profile>
    ```
 
-   Run it from a shell where the variable holds the key, so the key isn't in your shell history. The service reads the secret at task start; it stays unused while `ALLOW_EXTERNAL_MODEL` is `false`, which config enforces in AWS until security signs off ([ADR 0005](docs/decisions/0005-anthropic-api-and-external-model-switch.md)).
+   Windows PowerShell:
+
+   ```powershell
+   aws secretsmanager put-secret-value --secret-id ai-sdlc-platform/platform-dev/anthropic-api-key --secret-string "file://$HOME\anthropic-key.txt" --profile <your-admin-profile>
+   ```
+
+   `file://` makes the CLI read the key from the file, so it is never typed or kept in your shell history. Use the AWS CLI profile you deploy with (for example `ai-sdlc-admin`), or leave out `--profile` if your default profile is that account. The service reads the secret at task start; it stays unused while `ALLOW_EXTERNAL_MODEL` is `false`, which config enforces in AWS until security signs off ([ADR 0005](docs/decisions/0005-anthropic-api-and-external-model-switch.md)).
 
 > **Warning:** the ALB is public and serves plain HTTP. It must be put behind SSO, or made internal, before any real data is used with the platform.
 
