@@ -132,6 +132,7 @@ export async function createAgentSetup({ config, stages, pool, contentStore, log
     providers,
     tools,
     allowExternal: ai.allowExternalModel,
+    logger,
   };
   logger.info(
     {

@@ -26,6 +26,12 @@ const FORMATS = new Set(['markdown', 'text', 'json']);
  * @property {boolean} allowExternal Whether data may be sent to an external model.
  * @property {number} [maxToolTurns] Most rounds of tool calls in one model call.
  * @property {() => number} [clock] Monotonic milliseconds, for the run's duration.
+ * @property {RuntimeLogger} [logger] Where a failure to record a failed run is reported.
+ */
+
+/**
+ * @typedef {object} RuntimeLogger
+ * @property {(details: Record<string, unknown>, message: string) => void} error Log an error.
  */
 
 /**
@@ -100,7 +106,15 @@ export async function runStageAgent(deps, stageRunId, { jobId } = {}) {
     });
     return { agentRunId, ...result };
   } catch (error) {
-    await store.failAgentRun({ ...outcome(), errorCode: errorCode(error) });
+    try {
+      await store.failAgentRun({ ...outcome(), errorCode: errorCode(error) });
+    } catch (recordError) {
+      // Keep the run's own error: it is the one the job retries or fails on.
+      deps.logger?.error(
+        { agentRunId, errorCode: errorCode(error), recordError },
+        'could not record the failed agent run',
+      );
+    }
     throw error;
   }
 }
