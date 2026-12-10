@@ -3,7 +3,10 @@ import {
   completeAgentRun,
   failAgentRun,
   findDraftingStep,
+  jobAlreadyDrafted,
   loadAgentInputs,
+  pauseDraftingStep,
+  requestAgentRun,
   startAgentRun,
 } from './agent-runs.js';
 import { createInitiative } from './create.js';
@@ -40,6 +43,10 @@ import { getVersion, saveVersion } from './versions.js';
  *   Save the draft as agent-authored versions, or discard it if the stage moved on.
  * @property {(outcome: AgentRunOutcome & { errorCode: string }) => Promise<void>} failAgentRun
  *   Record a failed run with the usage it spent.
+ * @property {(jobId: string) => Promise<boolean>} jobAlreadyDrafted
+ *   Whether a job's run already finished.
+ * @property {(target: { stageRunId: string, cycle: number }) => Promise<boolean>} pauseDraftingStep
+ *   Pause a cycle's drafting step after its agent failed for good.
  */
 
 /**
@@ -64,6 +71,8 @@ import { getVersion, saveVersion } from './versions.js';
  *   Read an Initiative with its stage runs.
  * @property {(initiativeId: string) => Promise<import('../audit/index.js').StoredAuditEvent[]>} getTimeline
  *   The Initiative's audit trail.
+ * @property {(stageRunId: string, actor: Actor) => Promise<{ jobId: string }>} requestAgentRun
+ *   Queue the stage agent to draft again (resuming a paused drafting step).
  */
 
 /**
@@ -92,6 +101,8 @@ export function createAgentRunStore({ pool, stages, contentStore, now = () => ne
     loadAgentInputs: (step) => loadAgentInputs(deps, step),
     completeAgentRun: (outcome) => completeAgentRun(deps, outcome),
     failAgentRun: (outcome) => failAgentRun(deps, outcome),
+    jobAlreadyDrafted: (jobId) => jobAlreadyDrafted(deps, jobId),
+    pauseDraftingStep: (target) => pauseDraftingStep(deps, target),
   };
 }
 
@@ -113,5 +124,6 @@ function bindService(deps) {
     addComment: (versionId, input, actor) => addComment(deps, versionId, input, actor),
     getInitiative: (initiativeId) => getInitiative(deps, initiativeId),
     getTimeline: (initiativeId) => getTimeline(deps, initiativeId),
+    requestAgentRun: (stageRunId, actor) => requestAgentRun(deps, stageRunId, actor),
   };
 }
