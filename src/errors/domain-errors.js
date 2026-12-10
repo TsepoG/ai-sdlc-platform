@@ -181,27 +181,58 @@ export const PROVIDER_FAILURES = /** @type {const} */ ([
 ]);
 
 /**
- * A model provider call failed. `retryable` says whether trying again can help (rate limit,
- * overload, timeout) or not (bad request, auth); the job worker uses it to skip pointless retries.
- * The message never carries the request, the response body or the API key.
+ * An error with a reason code and whether trying again can help. The job worker reads
+ * `retryable` to skip pointless retries.
+ * @template {string} R
  */
-export class ProviderError extends FixedAppError {
-  /** @override */
-  static statusCode = HTTP_BAD_GATEWAY;
-  /** @override */
-  static code = 'PROVIDER_ERROR';
-
+class RetryableError extends FixedAppError {
   /**
-   * Create a provider error.
+   * Create the error.
    * @param {string} message Short, secret-free description.
-   * @param {{ reason: typeof PROVIDER_FAILURES[number], retryable: boolean, cause?: unknown }} details
-   *   Vendor-neutral reason, whether a retry can help, and the wrapped error.
+   * @param {{ reason: R, retryable: boolean, cause?: unknown }} details
+   *   Reason code, whether a retry can help, and the wrapped error.
    */
   constructor(message, { reason, retryable, cause }) {
     super(message, { cause });
-    /** @type {typeof PROVIDER_FAILURES[number]} */
+    /** @type {R} */
     this.reason = reason;
     /** @type {boolean} */
     this.retryable = retryable;
   }
+}
+
+/**
+ * A model provider call failed. `retryable` says whether trying again can help (rate limit,
+ * overload, timeout) or not (bad request, auth). The message never carries the request, the
+ * response body or the API key.
+ * @augments {RetryableError<typeof PROVIDER_FAILURES[number]>}
+ */
+export class ProviderError extends RetryableError {
+  /** @override */
+  static statusCode = HTTP_BAD_GATEWAY;
+  /** @override */
+  static code = 'PROVIDER_ERROR';
+}
+
+/** Why an agent run failed for a reason of its own (not the provider's). */
+export const AGENT_RUN_FAILURES = /** @type {const} */ ([
+  'external_model_not_allowed',
+  'tool_turn_limit',
+  'model_stopped',
+  'output_cut_off',
+  'invalid_draft',
+  'agent_not_found',
+]);
+
+/**
+ * An agent run failed: the data guard refused it, the tool loop ran too long, the model stopped
+ * with an error, the draft did not fit the stage, or no agent is registered for it. `retryable`
+ * says whether a new attempt can help. The message never carries model output or input content.
+ * @augments {RetryableError<typeof AGENT_RUN_FAILURES[number]>}
+ */
+export class AgentRunError extends RetryableError {
+  /** @override */
+  static statusCode = HTTP_SERVER_ERROR;
+  /** @override */
+  static code = 'AGENT_RUN_FAILED';
 }

@@ -1,6 +1,8 @@
 // @ts-check
 export { AppError, ConfigError } from './app-error.js';
 export {
+  AGENT_RUN_FAILURES,
+  AgentRunError,
   BlockingQuestionsError,
   ContentIntegrityError,
   FixedAppError,

@@ -1,6 +1,7 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import {
+  AgentRunError,
   AppError,
   BlockingQuestionsError,
   ContentIntegrityError,
@@ -104,5 +105,22 @@ describe('ProviderError', () => {
       retryable: true,
     });
     expect(error.cause).toBe(cause);
+  });
+});
+
+describe('AgentRunError', () => {
+  it('is a 500 AppError with a reason code and whether a retry can help', () => {
+    const error = new AgentRunError('Refused', {
+      reason: 'external_model_not_allowed',
+      retryable: false,
+    });
+
+    expect(error).toMatchObject({
+      name: 'AgentRunError',
+      statusCode: 500,
+      code: 'AGENT_RUN_FAILED',
+      reason: 'external_model_not_allowed',
+      retryable: false,
+    });
   });
 });

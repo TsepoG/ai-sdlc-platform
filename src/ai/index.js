@@ -19,6 +19,11 @@ export { createStubProvider, STUB_PROVIDER_ID } from './stub-provider.js';
 /** @typedef {import('./contracts.js').StageContext} StageContext */
 /** @typedef {import('./contracts.js').DraftResult} DraftResult */
 /** @typedef {import('./contracts.js').RubricCheck} RubricCheck */
+/** @typedef {import('./contracts.js').ModelCall} ModelCall */
+/** @typedef {import('./contracts.js').PreviousDraft} PreviousDraft */
+/** @typedef {import('./contracts.js').StageInputVersion} StageInputVersion */
+/** @typedef {import('./contracts.js').DraftArtifact} DraftArtifact */
+/** @typedef {import('./contracts.js').DraftQuestion} DraftQuestion */
 /** @typedef {import('./routing.js').Route} Route */
 /** @typedef {import('./routing.js').Routing} Routing */
 /** @typedef {import('./routing.js').ResolvedRoute} ResolvedRoute */
@@ -27,3 +32,4 @@ export { createStubProvider, STUB_PROVIDER_ID } from './stub-provider.js';
 /** @typedef {import('./stub-provider.js').StubProviderOptions} StubProviderOptions */
 /** @typedef {import('./models.js').ModelInfo} ModelInfo */
 /** @typedef {import('./models.js').ModelCatalogue} ModelCatalogue */
+/** @typedef {import('./contracts.js').CompletionMetadata} CompletionMetadata */

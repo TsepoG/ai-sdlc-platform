@@ -61,6 +61,23 @@ describe('parseStage', () => {
     });
   });
 
+  it('accepts an agent tool allow-list and leaves it out when absent', () => {
+    const withTools = parseStage(toYaml(stageDoc({ agentTools: ['read_ticket'] })), SOURCE);
+    const without = parseStage(toYaml(stageDoc()), SOURCE);
+
+    expect(withTools.agentTools).toEqual(['read_ticket']);
+    expect(without).not.toHaveProperty('agentTools');
+  });
+
+  it.each([['Read-Ticket'], ['read ticket'], ['_read']])(
+    'rejects the agent tool name %s',
+    (name) => {
+      expect(issuesFor(stageDoc({ agentTools: [name] }))).toEqual([
+        expect.objectContaining({ path: 'agentTools.0' }),
+      ]);
+    },
+  );
+
   it('names the file when the YAML is malformed', () => {
     const issues = issuesFrom(() => parseStage('key: [unclosed', SOURCE));
 

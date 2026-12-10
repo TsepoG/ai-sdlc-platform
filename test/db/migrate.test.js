@@ -52,14 +52,28 @@ describe('migrate', () => {
     expect(second.applied).toEqual([]);
   });
 
+  it('applies the agent-run migration: paused steps, agent_run audit entities, job limits', async () => {
+    const result = await migrate(db.pool);
+
+    expect(result.applied).toContain('0002_agent_runs');
+    const { rows } = await db.pool.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = ANY($1)`,
+      [['agent_runs', 'jobs']],
+    );
+    expect(rows.map((row) => row.column_name)).toEqual(
+      expect.arrayContaining(['cycle', 'error_code', 'started_at', 'completed_at', 'max_attempts']),
+    );
+  });
+
   it('applies each migration once when two runners start together', async () => {
     const [first, second] = await Promise.all([migrate(db.pool), migrate(db.newPool())]);
 
-    expect(
-      [...first.applied, ...second.applied].filter((v) => v === '0001_initial_schema'),
-    ).toHaveLength(1);
+    const applied = [...first.applied, ...second.applied];
+    expect(applied).toHaveLength(new Set(applied).size);
+    expect(applied.filter((v) => v === '0001_initial_schema')).toHaveLength(1);
     const { rows } = await db.pool.query('SELECT version FROM schema_migrations');
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(applied.length);
   });
 
   it('applies files in numeric order and records each', async () => {

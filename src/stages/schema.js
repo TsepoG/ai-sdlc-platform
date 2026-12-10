@@ -7,6 +7,8 @@ export const SLUG_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 export const CONDITION_PATTERN = /^initiative\.flags\.([a-zA-Z][a-zA-Z0-9]*)$/;
 /** A GitHub Actions workflow file name (no path), e.g. `deploy.yml`. */
 const WORKFLOW_FILE_PATTERN = /^[a-zA-Z0-9][\w.-]*\.yml$/;
+/** A tool name as models see it: lowercase words joined by underscores, e.g. `read_ticket`. */
+export const TOOL_NAME_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 const slug = z
   .string()
@@ -122,6 +124,12 @@ export const stageSchema = z
     requiredInputs: z.array(z.strictObject({ type: slug, fromStage: slug.optional() })),
     outputs: z.array(slug).min(1),
     agent: slug,
+    // Optional so stages without tools keep the same config version hash.
+    agentTools: z
+      .array(
+        z.string().regex(TOOL_NAME_PATTERN, { error: 'Must be a tool name, e.g. read_ticket' }),
+      )
+      .optional(),
     steps: z.array(stepSchema).min(1),
     reworkTargets: z.array(slug),
   })

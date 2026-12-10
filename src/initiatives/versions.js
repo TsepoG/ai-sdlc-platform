@@ -51,40 +51,64 @@ export async function saveVersion(deps, artifactId, input, actor) {
       );
     }
     await assertSourcesBelong(tx, artifact.initiative_id, sourceVersionIds);
-    const { rows } = await tx.query(
-      `INSERT INTO artifact_versions (artifact_id, number, content_key, content_hash, format,
-         created_by_type, created_by_id, source_version_ids, created_at)
-       SELECT $1, coalesce(max(number), 0) + 1, $2, $3, $4, $5, $6, $7, $8
-       FROM artifact_versions WHERE artifact_id = $1
-       RETURNING id, artifact_id, number, content_hash, format, created_by_type, created_by_id,
-         source_version_ids, created_at`,
-      [
-        artifactId,
-        stored.key,
-        stored.hash,
-        input.format ?? 'markdown',
-        actor.type,
-        actor.id,
-        sourceVersionIds,
-        deps.now(),
-      ],
-    );
-    const version = toVersionView(rows[0]);
-    audit(
-      tx,
-      deps,
-      actor,
-      'version.saved',
-      { type: 'artifact_version', id: version.id },
-      artifact.initiative_id,
-      {
-        artifactId,
-        number: version.number,
-        contentHash: version.contentHash,
-      },
-    );
-    return version;
+    return insertVersion(tx, deps, actor, {
+      artifactId,
+      initiativeId: artifact.initiative_id,
+      stored,
+      format: input.format ?? 'markdown',
+      sourceVersionIds,
+    });
   });
+}
+
+/**
+ * @typedef {object} NewVersion
+ * @property {string} artifactId Artifact to add a version to.
+ * @property {string} initiativeId Its Initiative, for the audit event.
+ * @property {{ key: string, hash: string }} stored Where the content is stored and its hash.
+ * @property {'markdown' | 'text' | 'json'} format Content format.
+ * @property {string[]} sourceVersionIds Versions it was derived from (already checked).
+ */
+
+/**
+ * Insert the next version of an artifact, with its audit event, inside the caller's workflow
+ * transaction. The caller has locked the Initiative and checked the stage run is active.
+ * @param {import('pg').PoolClient} tx Transaction from `workflowTransaction`.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {Actor} actor Author (a person, or the drafting agent).
+ * @param {NewVersion} version What to insert.
+ * @returns {Promise<VersionView>} The new version.
+ */
+export async function insertVersion(tx, deps, actor, version) {
+  const { rows } = await tx.query(
+    `INSERT INTO artifact_versions (artifact_id, number, content_key, content_hash, format,
+       created_by_type, created_by_id, source_version_ids, created_at)
+     SELECT $1, coalesce(max(number), 0) + 1, $2, $3, $4, $5, $6, $7, $8
+     FROM artifact_versions WHERE artifact_id = $1
+     RETURNING id, artifact_id, number, content_hash, format, created_by_type, created_by_id,
+       source_version_ids, created_at`,
+    [
+      version.artifactId,
+      version.stored.key,
+      version.stored.hash,
+      version.format,
+      actor.type,
+      actor.id,
+      version.sourceVersionIds,
+      deps.now(),
+    ],
+  );
+  const view = toVersionView(rows[0]);
+  audit(
+    tx,
+    deps,
+    actor,
+    'version.saved',
+    { type: 'artifact_version', id: view.id },
+    version.initiativeId,
+    { artifactId: version.artifactId, number: view.number, contentHash: view.contentHash },
+  );
+  return view;
 }
 
 /**
