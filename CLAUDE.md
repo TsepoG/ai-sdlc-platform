@@ -35,10 +35,8 @@ stop and ask rather than choosing.
 
 ## Current state
 
-- **Phase:** 03 — AI layer and Brief agent
-  (`docs/phases/03-ai-layer-and-brief-agent.md`). Built as stacked draft PRs
-  #15–#19, awaiting review: process docs, Anthropic adapter, agent runtime,
-  Brief agent, wiring. Dates per phase are in `docs/phases/ROADMAP.md`.
+- **Phase:** 04 — SSO and web app is next (see `docs/phases/ROADMAP.md`);
+  its phase file isn't written yet.
 - **MVP target:** core platform + basic Brief agent, signed off around
   12 February 2027.
 - **Phase 00 is done.** The pipeline deployed platform dev successfully.
@@ -50,6 +48,14 @@ stop and ask rather than choosing.
   versions, hash-bound decisions, hash-chained audit, outbox job worker, S3
   content store, local-only workflow API. Dev deploy passed: `/health`,
   `/ready` (RDS over TLS), seven stages on `/stages`, workflow routes 404.
+- **Phase 03 is done** (stacked PRs #15–#19, merged 11 Dec 2026): Anthropic
+  adapter behind `ALLOW_EXTERNAL_MODEL`, agent runtime with a read-only tool
+  allow-list and data guard, Brief agent with its v1 template and rubric,
+  agent-run jobs, the secrets stack for the API key, and the
+  `SEPARATION_OF_DUTIES` setting. Deployed to dev on 11 Dec 2026 (smoke test
+  passed); external models stay off there. Owner follow-ups: run
+  `npm run test:live` once with a real key and check token use per Brief, and
+  put the key in `ai-sdlc-platform/platform-dev/anthropic-api-key`.
 - **Platform dev is running** (`PLATFORM_DEPLOY_ENABLED=true`): merges to
   `main` deploy it, and the deploy smoke test checks `/health`, `/ready`,
   `/stages` and that the workflow routes return 404. RDS adds roughly
