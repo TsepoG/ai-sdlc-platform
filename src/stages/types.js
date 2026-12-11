@@ -45,6 +45,8 @@
  * @property {ReadonlyArray<StageInput>} requiredInputs Approved artifacts the stage needs.
  * @property {ReadonlyArray<string>} outputs Artifact types the stage produces.
  * @property {string} agent Stage agent key.
+ * @property {ReadonlyArray<string>} [agentTools] Tools the stage agent may call (read-only tools
+ *   only; the runtime refuses any other). Absent means none.
  * @property {ReadonlyArray<StepDefinition>} steps Ordered steps.
  * @property {ReadonlyArray<string>} reworkTargets Earlier stages a rejection or failure may return to.
  */

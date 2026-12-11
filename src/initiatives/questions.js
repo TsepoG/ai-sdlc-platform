@@ -36,25 +36,35 @@ export async function addOpenQuestion(deps, versionId, input, actor) {
   const initiativeId = await initiativeOfVersion(deps, versionId);
   return workflowTransaction(deps, async (tx) => {
     await lockInitiative(tx, initiativeId);
-    const { rows } = await tx.query(
-      `INSERT INTO open_questions (version_id, text, blocking, status, created_at)
-       VALUES ($1, $2, $3, 'open', $4) RETURNING id`,
-      [versionId, input.text, input.blocking, deps.now()],
-    );
-    audit(
-      tx,
-      deps,
-      actor,
-      'question.added',
-      { type: 'open_question', id: rows[0].id },
-      initiativeId,
-      {
-        versionId,
-        blocking: input.blocking,
-      },
-    );
-    return { id: rows[0].id };
+    return insertOpenQuestion(tx, deps, actor, { versionId, initiativeId, ...input });
   });
+}
+
+/**
+ * Insert an open question with its audit event, inside the caller's workflow transaction.
+ * @param {import('pg').PoolClient} tx Transaction from `workflowTransaction`.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {Actor} actor Who asked.
+ * @param {{ versionId: string, initiativeId: string, text: string, blocking: boolean }} question
+ *   The version it is about, its Initiative, the text and whether it blocks submission.
+ * @returns {Promise<{ id: string }>} The question.
+ */
+export async function insertOpenQuestion(tx, deps, actor, question) {
+  const { rows } = await tx.query(
+    `INSERT INTO open_questions (version_id, text, blocking, status, created_at)
+     VALUES ($1, $2, $3, 'open', $4) RETURNING id`,
+    [question.versionId, question.text, question.blocking, deps.now()],
+  );
+  audit(
+    tx,
+    deps,
+    actor,
+    'question.added',
+    { type: 'open_question', id: rows[0].id },
+    question.initiativeId,
+    { versionId: question.versionId, blocking: question.blocking },
+  );
+  return { id: rows[0].id };
 }
 
 /**

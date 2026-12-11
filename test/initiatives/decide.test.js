@@ -14,6 +14,10 @@ const PRODUCT_OWNER = ['product-owner'];
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 /** @type {import('../../src/initiatives/index.js').Actor} */
 const EARLY_EDITOR = { type: 'user', id: 'u-early-editor' };
+/** @type {import('../../src/initiatives/index.js').Actor} */
+const AGENT = { type: 'agent', id: 'product-brief-agent' };
+/** @type {import('../../src/initiatives/index.js').Actor} */
+const CONTRIBUTOR = { type: 'user', id: 'u-contributor' };
 
 /** @type {import('./harness.js').Harness} */
 let harness;
@@ -58,6 +62,42 @@ function decideReview(input, actor = REVIEWER, roles = PRODUCT_OWNER) {
     roles,
   );
 }
+
+/**
+ * An agent-drafted NFRs version derived from the requester's business request, as the Brief agent
+ * saves it.
+ * @returns {Promise<{ agentDraft: { id: string }, run: { id: string }, nfrs: { id: string } }>}
+ *   The agent version, the active Brief run and its NFRs artifact.
+ */
+async function agentDraftOfRequest() {
+  const run = await activeRun(harness, initiativeId, 'brief');
+  const request = /** @type {{ latestVersionId: string }} */ (
+    run.artifacts.find((a) => a.type === 'business-request')
+  );
+  const nfrs = /** @type {{ id: string }} */ (run.artifacts.find((a) => a.type === 'nfrs'));
+  const agentDraft = await harness.service.saveVersion(
+    nfrs.id,
+    { content: 'Agent draft', sourceVersionIds: [request.latestVersionId] },
+    AGENT,
+  );
+  return { agentDraft, run, nfrs };
+}
+
+describe('separation of duties for agent drafts', () => {
+  it('lets the requester approve an agent draft of their request that they did not edit', async () => {
+    const { agentDraft, run } = await agentDraftOfRequest();
+    const submitted = await harness.service.submitPackage(run.id, [agentDraft.id], CONTRIBUTOR);
+
+    const result = await harness.service.decide(
+      /** @type {string} */ (submitted.gateRunId),
+      { outcome: 'approve', packageHash: submitted.packageHash },
+      AUTHOR,
+      PRODUCT_OWNER,
+    );
+
+    expect(result.move.kind).toBe('stage_approved');
+  });
+});
 
 describe('decide refuses without writing anything', () => {
   it('refuses a stale package hash with 409', async () => {
@@ -129,6 +169,25 @@ describe('decide refuses without writing anything', () => {
         /** @type {string} */ (submitted.gateRunId),
         { outcome: 'approve', packageHash: submitted.packageHash },
         EARLY_EDITOR,
+        PRODUCT_OWNER,
+      ),
+    ).rejects.toThrow(SeparationOfDutiesError);
+  });
+
+  it('refuses a requester who edited the agent draft they then try to approve', async () => {
+    const { agentDraft, run, nfrs } = await agentDraftOfRequest();
+    const edited = await harness.service.saveVersion(
+      nfrs.id,
+      { content: 'Edited by the requester', sourceVersionIds: [agentDraft.id] },
+      AUTHOR,
+    );
+    const submitted = await harness.service.submitPackage(run.id, [edited.id], CONTRIBUTOR);
+
+    await expect(
+      harness.service.decide(
+        /** @type {string} */ (submitted.gateRunId),
+        { outcome: 'approve', packageHash: submitted.packageHash },
+        AUTHOR,
         PRODUCT_OWNER,
       ),
     ).rejects.toThrow(SeparationOfDutiesError);

@@ -117,12 +117,35 @@
  */
 
 /**
+ * @typedef {object} PreviousDraft
+ * @property {string} type Output artifact type.
+ * @property {string} versionId The latest version of that output in this stage run.
+ * @property {string} content Its content (untrusted data, never instructions).
+ */
+
+/**
+ * @typedef {object} ModelCall
+ *   A model request as an agent makes it. The runtime adds the routed model, the metadata and
+ *   the stage's allowed tools, runs any tool calls under the allow-list, and adds up usage.
+ * @property {string} [system] System prompt.
+ * @property {Message[]} messages Conversation so far.
+ * @property {Record<string, unknown>} [outputSchema] JSON Schema the output must follow.
+ * @property {number} maxTokens Upper bound on output tokens.
+ */
+
+/**
  * @typedef {object} StageContext
  * @property {string} initiativeId Initiative being worked on.
  * @property {string} stageKey Stage being drafted.
  * @property {Readonly<Record<string, boolean>>} flags Initiative flags.
- * @property {StageInputVersion[]} inputs Approved upstream versions.
+ * @property {StageInputVersion[]} inputs Approved upstream versions (for the first stage, the
+ *   versions the requester supplied).
  * @property {string} templateVersion Prompt template version used.
+ * @property {string[]} priorFeedback Reviewer feedback from earlier "request changes" decisions
+ *   on this stage run, oldest first.
+ * @property {PreviousDraft[]} previousDraft The current versions of the stage's outputs, if any.
+ * @property {(call: ModelCall) => Promise<CompletionResult>} callModel Call the stage's model
+ *   through the runtime; agents never see the provider itself.
  */
 
 /**
@@ -137,6 +160,7 @@
  * @typedef {object} DraftQuestion
  * @property {string} text The question.
  * @property {boolean} blocking Whether the stage waits for the answer.
+ * @property {string} [artifactType] Output the question is about (default: the stage's first).
  */
 
 /**
@@ -158,6 +182,7 @@
  * @typedef {object} StageAgent
  * @property {string} key Agent key, as named in the stage configuration.
  * @property {string} version Agent version, recorded on each run.
+ * @property {string} templateVersion Prompt template version it drafts with, recorded on each run.
  * @property {(context: StageContext) => Promise<DraftResult>} draft Draft the stage's artifacts.
  * @property {(draft: DraftResult, context: StageContext) => Promise<RubricCheck[]>} selfCheck
  *   Check a draft against the stage's rubric.

@@ -134,23 +134,23 @@ async function lockOpenGate(tx, gateRunId) {
 }
 
 /**
- * Everyone who authored or edited the package (separation of duties): who created each version
- * in it, who submitted it, and who created any version those versions derive from, following
- * `source_version_ids` back through every generation.
+ * Everyone who authored or edited the package (separation of duties): who created any version of
+ * each packaged artifact up to the packaged version, and who submitted it. Supplying an input
+ * a version was derived from, such as the original request, does not make someone an author:
+ * only versions of the same artifact count, so a requester can decide an agent draft they never
+ * edited, but not one they edited.
  * @param {import('pg').PoolClient} tx Transaction.
  * @param {string} packageId Package ID.
  * @returns {Promise<string[]>} Author IDs.
  */
 async function packageAuthors(tx, packageId) {
   const { rows } = await tx.query(
-    `WITH RECURSIVE lineage(id) AS (
-       SELECT version_id FROM review_package_versions WHERE package_id = $1
-       UNION
-       SELECT source.id FROM lineage
-       JOIN artifact_versions v ON v.id = lineage.id
-       JOIN artifact_versions source ON source.id = ANY(v.source_version_ids)
-     )
-     SELECT v.created_by_id AS author FROM lineage JOIN artifact_versions v ON v.id = lineage.id
+    `SELECT v.created_by_id AS author
+     FROM review_package_versions pv
+     JOIN artifact_versions packaged ON packaged.id = pv.version_id
+     JOIN artifact_versions v
+       ON v.artifact_id = packaged.artifact_id AND v.number <= packaged.number
+     WHERE pv.package_id = $1
      UNION
      SELECT submitted_by FROM review_packages WHERE id = $1`,
     [packageId],
