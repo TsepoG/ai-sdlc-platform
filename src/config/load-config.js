@@ -38,6 +38,7 @@ import { envSchema } from './schema.js';
  * @property {number} maxRetries Retries the vendor SDK makes for retryable errors.
  * @property {string} modelsFile Models catalogue (prices, context sizes).
  * @property {string} routingFile Routing configuration.
+ * @property {string} templatesDir Versioned prompt templates and rubrics.
  */
 
 /**
@@ -52,6 +53,8 @@ import { envSchema } from './schema.js';
  * @property {ContentConfig} content Artifact content store settings.
  * @property {boolean} workflowApiEnabled Whether the workflow routes are registered (local/test only).
  * @property {'none' | 'dev-headers'} authMode How callers are identified (dev headers local/test only).
+ * @property {import('../workflow/index.js').SeparationOfDutiesMode} separationOfDuties Who may not
+ *   decide a gate besides people without its role: nobody, its editors, or its editors and submitter.
  * @property {WorkerConfig} worker Background job worker settings.
  * @property {AiConfig} ai Model provider settings.
  */
@@ -97,6 +100,7 @@ export function loadConfig(source = process.env) {
     }),
     workflowApiEnabled: env.WORKFLOW_API_ENABLED,
     authMode: env.AUTH_MODE,
+    separationOfDuties: env.SEPARATION_OF_DUTIES,
     worker: Object.freeze({
       enabled: env.WORKER_ENABLED,
       pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
@@ -112,6 +116,7 @@ export function loadConfig(source = process.env) {
       maxRetries: env.MODEL_MAX_RETRIES,
       modelsFile: env.MODELS_FILE,
       routingFile: env.ROUTING_FILE,
+      templatesDir: env.TEMPLATES_DIR,
     }),
   });
 }

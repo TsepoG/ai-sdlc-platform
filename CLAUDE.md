@@ -35,10 +35,10 @@ stop and ask rather than choosing.
 
 ## Current state
 
-- **Phase:** 03 — AI layer and Brief agent. The phase file
-  (`docs/phases/03-ai-layer-and-brief-agent.md`) is still to be written; until
-  it lands, don't start Phase 03 work. Dates per phase are in
-  `docs/phases/ROADMAP.md`.
+- **Phase:** 03 — AI layer and Brief agent
+  (`docs/phases/03-ai-layer-and-brief-agent.md`). Built as stacked draft PRs
+  #15–#19, awaiting review: process docs, Anthropic adapter, agent runtime,
+  Brief agent, wiring. Dates per phase are in `docs/phases/ROADMAP.md`.
 - **MVP target:** core platform + basic Brief agent, signed off around
   12 February 2027.
 - **Phase 00 is done.** The pipeline deployed platform dev successfully.
@@ -65,6 +65,16 @@ stop and ask rather than choosing.
     (`docker compose up -d`, `TEST_DATABASE_URL`).
   - Code quality: SonarQube Cloud, project key `TsepoG_ai-sdlc-platform`.
   - AWS region: `af-south-1`.
+  - AI: Anthropic API adapter first, behind `ALLOW_EXTERNAL_MODEL` (default
+    `false`; config refuses `true` outside local/test) — ADR 0005. Allowing it
+    in a deployed environment is a Phase 05 decision that needs security
+    sign-off. The key lives in the long-lived `ai-sdlc-platform-secrets-<env>`
+    stack.
+  - Separation of duties is a setting, `SEPARATION_OF_DUTIES`
+    (`off` | `editors` | `editors-and-submitters`), default `off` for now
+    (owner's decision, ADR 0006). The role check always applies, and the
+    decision audit event records whether the decider edited or submitted the
+    package. Supplying a source version never counts as editing.
 
 ## Non-negotiables (summary — details in CODING_PRINCIPLES.md §10)
 

@@ -26,6 +26,7 @@ export const testConfig = {
   content: { type: 'local', dir: 'unused', bucket: undefined },
   workflowApiEnabled: false,
   authMode: 'none',
+  separationOfDuties: 'off',
   worker: {
     enabled: false,
     pollIntervalMs: 1000,
@@ -41,6 +42,7 @@ export const testConfig = {
     maxRetries: 0,
     modelsFile: join(import.meta.dirname, '../../config/models.yaml'),
     routingFile: join(import.meta.dirname, '../../config/routing.yaml'),
+    templatesDir: join(import.meta.dirname, '../../config/templates'),
   },
 };
 

@@ -13,6 +13,11 @@ import { NotFoundError } from '../errors/index.js';
  */
 
 /**
+ * @typedef {Actor | { type: 'system', id: string }} AuditActor Who an audit event names: a
+ *   person, an agent, or the platform itself (for example pausing a step after an agent failed).
+ */
+
+/**
  * @typedef {object} WorkflowDeps
  * @property {import('pg').Pool} pool Connection pool.
  * @property {ReadonlyArray<StageDefinition>} stages Loaded, validated stage configuration.
@@ -63,7 +68,7 @@ export function workflowTransaction(deps, work) {
  * `workflowTransaction` finishes, and only if it commits.
  * @param {import('pg').PoolClient} tx Transaction from `workflowTransaction`.
  * @param {WorkflowDeps} deps Dependencies (for the clock).
- * @param {Actor} actor Who acted.
+ * @param {AuditActor} actor Who acted.
  * @param {string} action What happened, e.g. `package.submitted`.
  * @param {{ type: string, id: string }} entity Record changed.
  * @param {string} initiativeId Initiative it belongs to.

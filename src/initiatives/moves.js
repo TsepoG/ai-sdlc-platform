@@ -6,6 +6,7 @@ import { stageByKey } from './plan.js';
 import {
   completeStep,
   currentCycleSteps,
+  enqueueAgentDraft,
   insertCycle,
   skipPendingSteps,
   startStageRun,
@@ -102,6 +103,13 @@ async function restartStage(tx, deps, actor, { initiative, stageRun, stage, step
   await skipPendingSteps(tx, stageRun.id, stepRun.cycle);
   const cycle = stepRun.cycle + 1;
   await insertCycle(tx, deps, { stageRunId: stageRun.id, stage, flags: initiative.flags, cycle });
+  await enqueueAgentDraft(tx, deps, {
+    initiativeId: initiative.id,
+    stageRunId: stageRun.id,
+    stage,
+    flags: initiative.flags,
+    cycle,
+  });
   audit(
     tx,
     deps,

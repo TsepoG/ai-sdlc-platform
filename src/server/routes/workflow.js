@@ -11,6 +11,7 @@ import {
 } from './workflow-schemas.js';
 
 const HTTP_CREATED = 201;
+const HTTP_ACCEPTED = 202;
 
 /**
  * Register the workflow routes. Registered only when config enables the workflow API, which it
@@ -61,6 +62,14 @@ export async function workflowRoutes(app, { workflow, authMode }) {
     const { id } = parseInput(idParams, request.params);
     const { versionIds } = parseInput(submitPackageBody, request.body);
     return reply.status(HTTP_CREATED).send(await workflow.submitPackage(id, versionIds, actor));
+  });
+
+  // Ask the stage agent to draft again: resumes a drafting step paused after the agent failed,
+  // or re-drafts a running one. The run happens on the job worker; this only queues it.
+  app.post('/stage-runs/:id/agent-runs', async (request, reply) => {
+    const { actor } = who(request);
+    const { id } = parseInput(idParams, request.params);
+    return reply.status(HTTP_ACCEPTED).send(await workflow.requestAgentRun(id, actor));
   });
 
   app.post('/gate-runs/:id/decisions', async (request, reply) => {

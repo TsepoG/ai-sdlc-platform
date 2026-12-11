@@ -29,16 +29,26 @@ export const REVIEWER = { type: 'user', id: 'u-reviewer' };
 
 /**
  * Build a workflow service on an isolated test schema and a temporary content directory.
- * @param {{ stagesDir?: string, adjustStages?: (stages: import('../../src/stages/index.js').StageDefinition[]) => import('../../src/stages/index.js').StageDefinition[] }} [options]
- *   Stage directory (default: the real config) and an optional change to the loaded stages.
+ * @param {{ stagesDir?: string, adjustStages?: (stages: import('../../src/stages/index.js').StageDefinition[]) => import('../../src/stages/index.js').StageDefinition[], separationOfDuties?: import('../../src/workflow/index.js').SeparationOfDutiesMode }} [options]
+ *   Stage directory (default: the real config), an optional change to the loaded stages, and the
+ *   separation-of-duties mode (default: the strictest, which most decision tests exercise).
  * @returns {Promise<Harness>} The harness.
  */
-export async function createHarness({ stagesDir = REAL_STAGES, adjustStages = (s) => s } = {}) {
+export async function createHarness({
+  stagesDir = REAL_STAGES,
+  adjustStages = (s) => s,
+  separationOfDuties = /** @type {const} */ ('editors-and-submitters'),
+} = {}) {
   const db = await createTestDatabase();
   const dir = await mkdtemp(join(tmpdir(), 'workflow-content-'));
   const stages = adjustStages([...(await loadStages(stagesDir))]);
   const contentStore = createLocalContentStore({ dir });
-  const service = createWorkflowService({ pool: db.pool, stages, contentStore });
+  const service = createWorkflowService({
+    pool: db.pool,
+    stages,
+    contentStore,
+    separationOfDuties,
+  });
   /** Tables a test may count; the name is checked so no other text reaches the SQL. */
   const countable = new Set(['decisions', 'audit_events', 'review_packages', 'artifact_versions']);
   return {

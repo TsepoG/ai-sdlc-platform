@@ -8,6 +8,7 @@
  * @property {Date} [runAfter] Earliest time to run (default now).
  * @property {string} [decisionId] Decision that caused it, for outbox writes.
  * @property {string} [stepRunId] Step run that caused it, for action steps.
+ * @property {number} [maxAttempts] Attempts before it fails (default: the worker's setting).
  */
 
 /**
@@ -22,8 +23,8 @@ export async function enqueueJob(tx, job, { now = () => new Date() } = {}) {
   const at = now();
   const { rows } = await tx.query(
     `INSERT INTO jobs (type, payload, idempotency_key, run_after, decision_id, step_run_id,
-       created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+       max_attempts, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
      ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
     [
       job.type,
@@ -32,6 +33,7 @@ export async function enqueueJob(tx, job, { now = () => new Date() } = {}) {
       job.runAfter ?? at,
       job.decisionId ?? null,
       job.stepRunId ?? null,
+      job.maxAttempts ?? null,
       at,
     ],
   );

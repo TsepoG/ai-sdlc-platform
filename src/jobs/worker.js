@@ -15,8 +15,19 @@ const WORKER_ACTOR = 'job-worker';
  * @callback JobHandler
  * @param {Record<string, unknown>} payload Job data.
  * @param {JobContext} context Job identity and attempt.
- * @returns {Promise<void>} Resolves when done; rejects to retry.
+ * @returns {Promise<void>} Resolves when done; rejects to retry, unless the error has
+ *   `retryable: false`, which fails the job at once.
  */
+
+/**
+ * @typedef {object} JobHandlerWithFailure
+ * @property {JobHandler} run Run the job.
+ * @property {JobHandler} [onFailed] Called once after the job has failed for good (its last
+ *   attempt, an error that can't be retried, or a final attempt whose worker died). Its own
+ *   errors are logged, never retried.
+ */
+
+/** @typedef {JobHandler | JobHandlerWithFailure} JobHandlerEntry */
 
 /**
  * @typedef {object} WorkerLogger
@@ -32,12 +43,15 @@ const WORKER_ACTOR = 'job-worker';
  * @property {Record<string, unknown>} payload Job data.
  * @property {number} attempts Attempts so far, including this one.
  * @property {string} idempotency_key Idempotency key.
+ * @property {number | null} max_attempts The job's own attempt limit, if it has one.
  */
 
 /** @typedef {'idle' | 'done' | 'retry' | 'failed'} RunOutcome */
 
 /** Renew a running job's lease this many times per lease period. */
 const HEARTBEATS_PER_LEASE = 3;
+/** Columns of a claimed job. */
+const JOB_COLUMNS = 'id, type, payload, attempts, idempotency_key, max_attempts';
 
 /**
  * Claim the next ready job: pending and due, or running with an expired lease (its worker died)
@@ -53,12 +67,12 @@ async function claimJob(pool, now, settings) {
      WHERE id = (
        SELECT id FROM jobs
        WHERE (status = 'pending' AND run_after <= $1)
-          OR (status = 'running' AND attempts < $3
+          OR (status = 'running' AND attempts < coalesce(max_attempts, $3)
               AND locked_at < $1::timestamptz - make_interval(secs => $2 / 1000.0))
        ORDER BY run_after
        FOR UPDATE SKIP LOCKED
        LIMIT 1)
-     RETURNING id, type, payload, attempts, idempotency_key`,
+     RETURNING ${JOB_COLUMNS}`,
     [now, settings.leaseMs, settings.maxAttempts],
   );
   return rows[0];
@@ -97,7 +111,8 @@ async function auditJob(tx, job, action, data, now) {
  * @property {'done' | 'pending' | 'failed'} status New status.
  * @property {Date} runAfter When it may run next.
  * @property {string | null} error Error message for `last_error`.
- * @property {'handler_error' | 'no_handler' | null} reason Why it failed or will retry.
+ * @property {'handler_error' | 'no_handler' | 'not_retryable' | null} reason Why it failed or will
+ *   retry.
  * @property {Date} now Current time.
  */
 
@@ -107,17 +122,17 @@ async function auditJob(tx, job, action, data, now) {
  * @param {import('pg').Pool} pool Pool.
  * @param {ClaimedJob} job Job.
  * @param {JobResult} result Outcome.
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} Whether the outcome was recorded (this worker still held the job).
  */
-async function finishJob(pool, job, { status, runAfter, error, reason, now }) {
-  await withTransaction(pool, async (tx) => {
+function finishJob(pool, job, { status, runAfter, error, reason, now }) {
+  return withTransaction(pool, async (tx) => {
     const { rowCount } = await tx.query(
       `UPDATE jobs SET status = $3, run_after = $4, last_error = $5, locked_at = NULL, updated_at = $6
        WHERE id = $1 AND attempts = $2 AND status = 'running'`,
       [job.id, job.attempts, status, runAfter, error, now],
     );
     if (rowCount === 0) {
-      return;
+      return false;
     }
     if (status === 'done') {
       await auditJob(tx, job, 'job.succeeded', {}, now);
@@ -132,6 +147,7 @@ async function finishJob(pool, job, { status, runAfter, error, reason, now }) {
     } else {
       await auditJob(tx, job, 'job.failed', { reason }, now);
     }
+    return true;
   });
 }
 
@@ -141,22 +157,45 @@ async function finishJob(pool, job, { status, runAfter, error, reason, now }) {
  * @param {import('pg').Pool} pool Pool.
  * @param {Date} now Current time.
  * @param {import('../config/index.js').WorkerConfig} settings Worker settings.
- * @returns {Promise<void>}
+ * @returns {Promise<ClaimedJob[]>} The jobs it failed.
  */
-async function failExhaustedJobs(pool, now, settings) {
-  await withTransaction(pool, async (tx) => {
+function failExhaustedJobs(pool, now, settings) {
+  return withTransaction(pool, async (tx) => {
     const { rows } = await tx.query(
       `UPDATE jobs SET status = 'failed', locked_at = NULL, updated_at = $1,
          last_error = 'Lease expired on the final attempt'
-       WHERE status = 'running' AND attempts >= $3
+       WHERE status = 'running' AND attempts >= coalesce(max_attempts, $3)
          AND locked_at < $1::timestamptz - make_interval(secs => $2 / 1000.0)
-       RETURNING id, type, payload, attempts, idempotency_key`,
+       RETURNING ${JOB_COLUMNS}`,
       [now, settings.leaseMs, settings.maxAttempts],
     );
     for (const job of rows) {
       await auditJob(tx, job, 'job.failed', { reason: 'lease_expired' }, now);
     }
+    return rows;
   });
+}
+
+/**
+ * The handler for a job type, as `{ run, onFailed }`.
+ * @param {Record<string, JobHandlerEntry>} handlers Handlers by type.
+ * @param {string} type Job type.
+ * @returns {JobHandlerWithFailure | undefined} The handler, if the type has one.
+ */
+function handlerFor(handlers, type) {
+  const entry = Object.hasOwn(handlers, type) ? handlers[type] : undefined;
+  return typeof entry === 'function' ? { run: entry } : entry;
+}
+
+/**
+ * Whether an error says a retry cannot help.
+ * @param {unknown} error What the handler threw.
+ * @returns {boolean} True when it carries `retryable: false`.
+ */
+function notRetryable(error) {
+  return (
+    typeof error === 'object' && error !== null && 'retryable' in error && error.retryable === false
+  );
 }
 
 /**
@@ -181,11 +220,20 @@ function startHeartbeat(pool, job, { settings, now, logger }) {
 }
 
 /**
+ * The context a handler is given.
+ * @param {ClaimedJob} job Job.
+ * @returns {JobContext} Context.
+ */
+function contextOf(job) {
+  return { jobId: job.id, attempt: job.attempts, idempotencyKey: job.idempotency_key };
+}
+
+/**
  * Create the background job worker. It runs in the service process, claims one job at a time,
  * retries failures with exponential backoff and marks a job failed after the last attempt.
  * @param {object} deps Dependencies.
  * @param {import('pg').Pool} deps.pool Pool.
- * @param {Record<string, JobHandler>} deps.handlers Handlers by job type.
+ * @param {Record<string, JobHandlerEntry>} deps.handlers Handlers by job type.
  * @param {import('../config/index.js').WorkerConfig} deps.settings Worker settings.
  * @param {WorkerLogger} deps.logger Logger.
  * @param {() => Date} [deps.now] Clock.
@@ -198,22 +246,20 @@ export function createJobWorker({ pool, handlers, settings, logger, now = () => 
    * @returns {Promise<RunOutcome>} What happened.
    */
   async function runOnce() {
-    await failExhaustedJobs(pool, now(), settings);
+    for (const exhausted of await failExhaustedJobs(pool, now(), settings)) {
+      await notifyFailed(exhausted);
+    }
     const job = await claimJob(pool, now(), settings);
     if (job === undefined) {
       return 'idle';
     }
-    const handler = Object.hasOwn(handlers, job.type) ? handlers[job.type] : undefined;
+    const handler = handlerFor(handlers, job.type);
     const stopHeartbeat = startHeartbeat(pool, job, { settings, now, logger });
     try {
       if (handler === undefined) {
         throw new Error(`No handler for job type "${job.type}"`);
       }
-      await handler(job.payload, {
-        jobId: job.id,
-        attempt: job.attempts,
-        idempotencyKey: job.idempotency_key,
-      });
+      await handler.run(job.payload, contextOf(job));
     } catch (error) {
       stopHeartbeat();
       return recordFailure(job, error, handler === undefined);
@@ -239,18 +285,47 @@ export function createJobWorker({ pool, handlers, settings, logger, now = () => 
    */
   async function recordFailure(job, error, noHandler) {
     const message = error instanceof Error ? error.message : String(error);
-    const finalAttempt = noHandler || job.attempts >= settings.maxAttempts;
+    const giveUp = notRetryable(error);
+    const finalAttempt =
+      noHandler || giveUp || job.attempts >= (job.max_attempts ?? settings.maxAttempts);
     const at = now();
     const delay = settings.backoffBaseMs * 2 ** (job.attempts - 1);
-    await finishJob(pool, job, {
+    /** @type {JobResult['reason']} */
+    let reason = 'handler_error';
+    if (noHandler) {
+      reason = 'no_handler';
+    } else if (giveUp) {
+      reason = 'not_retryable';
+    }
+    const recorded = await finishJob(pool, job, {
       status: finalAttempt ? 'failed' : 'pending',
       runAfter: finalAttempt ? at : new Date(at.getTime() + delay),
       error: message,
-      reason: noHandler ? 'no_handler' : 'handler_error',
+      reason,
       now: at,
     });
     logger.warn({ jobId: job.id, type: job.type, attempt: job.attempts, err: error }, 'job failed');
+    if (finalAttempt && recorded) {
+      await notifyFailed(job);
+    }
     return finalAttempt ? 'failed' : 'retry';
+  }
+
+  /**
+   * Tell the job's handler that the job failed for good. Its errors are logged, not retried.
+   * @param {ClaimedJob} job Job.
+   * @returns {Promise<void>}
+   */
+  async function notifyFailed(job) {
+    const onFailed = handlerFor(handlers, job.type)?.onFailed;
+    if (onFailed === undefined) {
+      return;
+    }
+    try {
+      await onFailed(job.payload, contextOf(job));
+    } catch (error) {
+      logger.error({ jobId: job.id, type: job.type, err: error }, 'job onFailed handler failed');
+    }
   }
 
   let stopped = true;

@@ -1,8 +1,7 @@
 // @ts-check
-import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
-import { PlatformStack } from '../../infra/lib/index.js';
+import { platformStacks } from './stacks.js';
 
 /** @type {Map<string, Template>} */
 const cache = new Map();
@@ -17,9 +16,7 @@ function synth(platformEnv) {
   if (cached !== undefined) {
     return cached;
   }
-  const template = Template.fromStack(
-    new PlatformStack(new App(), 'Platform', { platformEnv, imageTag: 'abc1234' }),
-  );
+  const template = Template.fromStack(platformStacks(platformEnv).platform);
   cache.set(platformEnv, template);
   return template;
 }
@@ -124,18 +121,19 @@ describe('RDS for PostgreSQL', () => {
 
 describe('the service and the database', () => {
   it('reads the database connection from secret fields, not the whole secret', () => {
-    const secrets = container(synth('platform-dev')).Secrets;
+    /** @type {Array<{ Name: string, ValueFrom: unknown }>} */
+    const secrets = container(synth('platform-dev')).Secrets.filter(
+      (/** @type {{ Name: string }} */ secret) => secret.Name.startsWith('DATABASE_'),
+    );
 
-    expect(secrets.map((/** @type {{ Name: string }} */ secret) => secret.Name).sort()).toEqual([
+    expect(secrets.map((secret) => secret.Name).sort()).toEqual([
       'DATABASE_HOST',
       'DATABASE_NAME',
       'DATABASE_PASSWORD',
       'DATABASE_PORT',
       'DATABASE_USER',
     ]);
-    const fields = secrets.map((/** @type {{ ValueFrom: unknown }} */ secret) =>
-      JSON.stringify(secret.ValueFrom),
-    );
+    const fields = secrets.map((secret) => JSON.stringify(secret.ValueFrom));
     expect(
       fields.every((/** @type {string} */ field) =>
         /:(host|port|dbname|username|password)::/.test(field),

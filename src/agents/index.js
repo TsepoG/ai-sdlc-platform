@@ -1,5 +1,6 @@
 // @ts-check
 export { assertModelAllowed } from './data-guard.js';
+export { createAgentRunHandler } from './job-handler.js';
 export { MAX_TOOL_TURNS, runStageAgent } from './runtime.js';
 export { createModelCaller } from './tool-loop.js';
 export {

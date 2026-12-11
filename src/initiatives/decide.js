@@ -1,6 +1,11 @@
 // @ts-check
 import { GateNotOpenError, InvalidTransitionError, NotFoundError } from '../errors/index.js';
-import { assertCanDecide, assertCurrentPackage, nextMove } from '../workflow/index.js';
+import {
+  assertCanDecide,
+  assertCurrentPackage,
+  barredDeciders,
+  nextMove,
+} from '../workflow/index.js';
 import { audit, lockInitiative, workflowTransaction } from './context.js';
 import { applyMove } from './moves.js';
 import { stageByKey, toStepOutcome } from './plan.js';
@@ -8,12 +13,17 @@ import { lockStageRun } from './stage-runs.js';
 
 /** @import { Actor, WorkflowDeps } from './context.js' */
 /** @import { DecisionInput } from './plan.js' */
-/** @import { Move } from '../workflow/index.js' */
+/** @import { Move, PackageInvolvement, SeparationOfDutiesMode } from '../workflow/index.js' */
 /** @import { StageRunRow, StepRunRow } from './stage-runs.js' */
 
 /**
  * @typedef {DecisionInput & { packageHash: string, feedback?: string }} DecideInput
  *   The decision, the package hash the reviewer saw, and optional feedback.
+ */
+
+/**
+ * @typedef {WorkflowDeps & { separationOfDuties: SeparationOfDutiesMode }} DecideDeps
+ *   Workflow dependencies and the separation-of-duties mode decisions follow.
  */
 
 /**
@@ -23,10 +33,11 @@ import { lockStageRun } from './stage-runs.js';
  */
 
 /**
- * Decide a gate. Refuses a stale package hash (409) and a reviewer without the gate's role or
- * who authored the package (403) before writing anything; then records the decision and applies
- * the Phase 01 `nextMove` for it, with audit events, in one transaction.
- * @param {WorkflowDeps} deps Dependencies.
+ * Decide a gate. Refuses a stale package hash (409), a reviewer without the gate's role (403) and,
+ * unless separation of duties is off, a reviewer it bars (403), before writing anything. Then it
+ * records the decision, and whether the reviewer edited or submitted the package, and applies the
+ * Phase 01 `nextMove` for it, with audit events, in one transaction.
+ * @param {DecideDeps} deps Dependencies.
  * @param {string} gateRunId Gate run to decide.
  * @param {DecideInput} input Outcome, package hash, rework target and feedback.
  * @param {Actor} actor Reviewer.
@@ -36,7 +47,7 @@ import { lockStageRun } from './stage-runs.js';
  * @throws {GateNotOpenError} When the gate was already decided or cancelled (409).
  * @throws {import('../errors/index.js').StalePackageError} When the hash is not the package's (409).
  * @throws {import('../errors/index.js').NotAuthorisedError} Without the gate's role (403).
- * @throws {import('../errors/index.js').SeparationOfDutiesError} For a package author (403).
+ * @throws {import('../errors/index.js').SeparationOfDutiesError} For a reviewer the mode bars (403).
  * @throws {InvalidTransitionError} When the stage run is blocked or the rework target not allowed.
  */
 export async function decide(deps, gateRunId, input, actor, roles) {
@@ -52,11 +63,12 @@ export async function decide(deps, gateRunId, input, actor, roles) {
     const initiative = await lockInitiative(tx, owner.rows[0].initiative_id);
     const gate = await lockOpenGate(tx, gateRunId);
     assertCurrentPackage(gate.package_hash, input.packageHash);
+    const involvement = await packageInvolvement(tx, gate.package_id);
     assertCanDecide({
       reviewerId: actor.id,
       reviewerRoles: roles,
       approverRole: gate.approver_role,
-      packageAuthorIds: await packageAuthors(tx, gate.package_id),
+      packageAuthorIds: barredDeciders(deps.separationOfDuties, involvement),
     });
     const stageRun = /** @type {StageRunRow} */ (await lockStageRun(tx, gate.stage_run_id));
     if (stageRun.state !== 'active') {
@@ -78,6 +90,10 @@ export async function decide(deps, gateRunId, input, actor, roles) {
         outcome: input.outcome,
         reworkTarget: input.reworkTarget,
         packageHash: input.packageHash,
+        // Kept even when separation of duties is off, so self-approvals stay visible.
+        separationOfDuties: deps.separationOfDuties,
+        deciderEdited: involvement.editorIds.includes(actor.id),
+        deciderSubmitted: involvement.submitterId === actor.id,
       },
     );
     /** @type {StepRunRow} */
@@ -134,28 +150,31 @@ async function lockOpenGate(tx, gateRunId) {
 }
 
 /**
- * Everyone who authored or edited the package (separation of duties): who created any version of
- * each packaged artifact up to the packaged version, and who submitted it. Supplying an input
- * a version was derived from, such as the original request, does not make someone an author:
- * only versions of the same artifact count, so a requester can decide an agent draft they never
- * edited, but not one they edited.
+ * Who edited and who submitted the package. Editors are the people who created any version of
+ * each packaged artifact up to the packaged version. Supplying an input a version was derived
+ * from, such as the original request, does not make someone an editor: only versions of the same
+ * artifact count, so a requester never counts as editing an agent draft they did not change.
  * @param {import('pg').PoolClient} tx Transaction.
  * @param {string} packageId Package ID.
- * @returns {Promise<string[]>} Author IDs.
+ * @returns {Promise<PackageInvolvement>} Editor IDs and the submitter.
  */
-async function packageAuthors(tx, packageId) {
-  const { rows } = await tx.query(
-    `SELECT v.created_by_id AS author
+async function packageInvolvement(tx, packageId) {
+  const editors = await tx.query(
+    `SELECT DISTINCT v.created_by_id AS editor
      FROM review_package_versions pv
      JOIN artifact_versions packaged ON packaged.id = pv.version_id
      JOIN artifact_versions v
        ON v.artifact_id = packaged.artifact_id AND v.number <= packaged.number
-     WHERE pv.package_id = $1
-     UNION
-     SELECT submitted_by FROM review_packages WHERE id = $1`,
+     WHERE pv.package_id = $1`,
     [packageId],
   );
-  return rows.map((row) => row.author);
+  const submitter = await tx.query(`SELECT submitted_by FROM review_packages WHERE id = $1`, [
+    packageId,
+  ]);
+  return {
+    editorIds: editors.rows.map((row) => row.editor),
+    submitterId: submitter.rows[0].submitted_by,
+  };
 }
 
 /**

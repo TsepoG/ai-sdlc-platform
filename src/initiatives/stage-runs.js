@@ -1,4 +1,5 @@
 // @ts-check
+import { AGENT_RUN_JOB_TYPE, AGENT_RUN_MAX_ATTEMPTS, enqueueJob } from '../jobs/index.js';
 import { initialStepRuns, stageConfigVersion } from './plan.js';
 import { audit } from './context.js';
 
@@ -69,6 +70,34 @@ export async function insertCycle(tx, deps, { stageRunId, stage, flags, cycle })
 }
 
 /**
+ * Queue the stage agent when the cycle starts with a step the agent drafts (stage
+ * configuration says which). The job exists only if the cycle commits, and once per cycle.
+ * @param {import('pg').PoolClient} tx Transaction.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {{ initiativeId: string, stageRunId: string, stage: StageDefinition, flags: Record<string, boolean>, cycle: number }} cycle
+ *   The Initiative, the stage run, its definition, the flags and the cycle that just started.
+ * @returns {Promise<void>}
+ */
+export async function enqueueAgentDraft(tx, deps, cycle) {
+  const { initiativeId, stageRunId, stage, flags } = cycle;
+  const first = initialStepRuns(stage, { flags }).find((run) => run.state === 'running');
+  const step = stage.steps.find((candidate) => candidate.key === first?.stepKey);
+  if (step?.type !== 'work' || step.agentDrafts !== true) {
+    return;
+  }
+  await enqueueJob(
+    tx,
+    {
+      type: AGENT_RUN_JOB_TYPE,
+      payload: { initiativeId, stageRunId, cycle: cycle.cycle },
+      idempotencyKey: `agent-run:${stageRunId}:${cycle.cycle}`,
+      maxAttempts: AGENT_RUN_MAX_ATTEMPTS,
+    },
+    { now: deps.now },
+  );
+}
+
+/**
  * Start a new attempt of a stage: the stage run, its first cycle of steps and one empty
  * artifact per output type for versions to be saved into.
  * @param {import('pg').PoolClient} tx Transaction.
@@ -89,6 +118,13 @@ export async function startStageRun(tx, deps, actor, { initiative, stage, inputP
   );
   const { id: stageRunId, attempt } = rows[0];
   await insertCycle(tx, deps, { stageRunId, stage, flags: initiative.flags, cycle: 1 });
+  await enqueueAgentDraft(tx, deps, {
+    initiativeId: initiative.id,
+    stageRunId,
+    stage,
+    flags: initiative.flags,
+    cycle: 1,
+  });
   for (const type of stage.outputs) {
     await tx.query(
       'INSERT INTO artifacts (initiative_id, stage_run_id, type, title) VALUES ($1, $2, $3, $4)',

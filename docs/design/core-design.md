@@ -251,7 +251,11 @@ AgentRun record.
 | Auditor                  | Read everything                                     |
 | Agent (service identity) | Create versions only; never decide                  |
 
-Roles come from IdP groups (SSO). Authors of a package can't decide its gates.
+Roles come from IdP groups (SSO). Separation of duties is a setting, off for now
+(ADR 0006): with it off, anyone with a gate's role may decide it; `editors` bars
+people who edited a packaged artifact, and `editors-and-submitters` also bars the
+submitter. Every decision's audit event records whether the decider edited or
+submitted the package.
 
 ## 10. API (MVP)
 

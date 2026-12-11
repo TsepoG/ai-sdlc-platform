@@ -462,6 +462,68 @@ describe('runStageAgent: refusals and failures', () => {
     });
   });
 
+  it('keeps the original error when recording the failed run also fails, and logs it', async () => {
+    const { stageRunId } = await newInitiative();
+    const failure = new Error('boom: the original failure');
+    const { agent } = briefAgent({
+      draft: async () => {
+        throw failure;
+      },
+    });
+    const deps = runtimeDeps(textProvider(), agent);
+    const recordError = new Error('database unavailable');
+    /** @type {Array<{ details: Record<string, unknown>, message: string }>} */
+    const logged = [];
+
+    const running = runStageAgent(
+      {
+        ...deps,
+        store: {
+          ...deps.store,
+          failAgentRun: async () => {
+            throw recordError;
+          },
+        },
+        logger: { error: (details, message) => logged.push({ details, message }) },
+      },
+      stageRunId,
+    );
+
+    await expect(running).rejects.toBe(failure);
+    expect(logged).toEqual([
+      {
+        details: expect.objectContaining({ errorCode: 'internal_error', recordError }),
+        message: 'could not record the failed agent run',
+      },
+    ]);
+  });
+
+  it('still rethrows the original error when recording fails and no logger is given', async () => {
+    const { stageRunId } = await newInitiative();
+    const failure = new Error('boom: the original failure');
+    const { agent } = briefAgent({
+      draft: async () => {
+        throw failure;
+      },
+    });
+    const deps = runtimeDeps(textProvider(), agent);
+
+    const running = runStageAgent(
+      {
+        ...deps,
+        store: {
+          ...deps.store,
+          failAgentRun: async () => {
+            throw new Error('database unavailable');
+          },
+        },
+      },
+      stageRunId,
+    );
+
+    await expect(running).rejects.toBe(failure);
+  });
+
   it('refuses a write tool even when the stage allow-lists it, and audits the refusal', async () => {
     const { initiativeId, stageRunId } = await newInitiative();
     const tool = writeTool('update_ticket');

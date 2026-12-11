@@ -1,8 +1,7 @@
 // @ts-check
-import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
-import { PlatformStack } from '../../infra/lib/index.js';
+import { platformStacks } from './stacks.js';
 
 /**
  * Synthesize a platform stack.
@@ -11,7 +10,7 @@ import { PlatformStack } from '../../infra/lib/index.js';
  * @returns {Template} Synthesized template.
  */
 function synth(platformEnv, imageTag = 'abc1234') {
-  return Template.fromStack(new PlatformStack(new App(), 'Platform', { platformEnv, imageTag }));
+  return Template.fromStack(platformStacks(platformEnv, imageTag).platform);
 }
 
 describe('PlatformStack', () => {
@@ -70,22 +69,29 @@ describe('PlatformStack', () => {
     },
   );
 
-  it('creates a placeholder model API key secret that is not wired into the task', () => {
+  it('injects the Anthropic key from the secrets stack, and keeps no key secret of its own', () => {
     const template = synth('platform-dev');
 
-    expect(() =>
-      template.hasResourceProperties('AWS::SecretsManager::Secret', {
-        Name: 'ai-sdlc-platform/platform-dev/model-api-key',
-      }),
-    ).not.toThrow();
+    expect(() => template.resourceCountIs('AWS::SecretsManager::Secret', 1)).not.toThrow();
     const [task] = Object.values(template.findResources('AWS::ECS::TaskDefinition'));
-    const secretNames = task.Properties.ContainerDefinitions[0].Secrets.map(
-      (/** @type {{ Name: string }} */ secret) => secret.Name,
+    /** @type {Array<{ Name: string, ValueFrom: unknown }>} */
+    const secrets = task.Properties.ContainerDefinitions[0].Secrets;
+    const key = secrets.find((secret) => secret.Name === 'ANTHROPIC_API_KEY');
+    expect(JSON.stringify(key?.ValueFrom)).toContain('Fn::ImportValue');
+    expect(JSON.stringify(key?.ValueFrom)).toContain('AnthropicApiKey');
+    const environment = task.Properties.ContainerDefinitions[0].Environment;
+    expect(JSON.stringify(environment)).not.toContain('ANTHROPIC_API_KEY');
+  });
+
+  it('lets only the execution role read the key, at start-up', () => {
+    const template = synth('platform-dev');
+
+    const policies = Object.values(template.findResources('AWS::IAM::Policy'));
+    const readers = policies.filter((policy) =>
+      JSON.stringify(policy.Properties.PolicyDocument).includes('AnthropicApiKey'),
     );
-    expect(secretNames).not.toContain('MODEL_API_KEY');
-    expect(secretNames.every((/** @type {string} */ name) => name.startsWith('DATABASE_'))).toBe(
-      true,
-    );
+    expect(readers).toHaveLength(1);
+    expect(JSON.stringify(readers[0].Properties.Roles)).toContain('ExecutionRole');
   });
 
   it('uses one NAT gateway and no Container Insights in dev', () => {

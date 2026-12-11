@@ -49,6 +49,36 @@ describe('createModelCaller', () => {
     expect(provider.requests[0]).toEqual({ ...CALL, model: 'routed-model', metadata: METADATA });
   });
 
+  it('passes on only the fields an agent may set, never tools of its own', async () => {
+    const provider = createScriptedProvider([{ content: [] }]);
+    const { caller } = callerFor(provider);
+    const schema = { type: 'object' };
+    const call = {
+      ...CALL,
+      outputSchema: schema,
+      tools: [{ name: 'smuggled', description: 'not allowed', inputSchema: {} }],
+      model: 'agent-chosen-model',
+    };
+
+    await caller.callModel(call);
+
+    expect(provider.requests[0]).toEqual({
+      ...CALL,
+      outputSchema: schema,
+      model: 'routed-model',
+      metadata: METADATA,
+    });
+  });
+
+  it('sends no system prompt when the agent gives none', async () => {
+    const provider = createScriptedProvider([{ content: [] }]);
+    const { caller } = callerFor(provider);
+
+    await caller.callModel({ messages: CALL.messages, maxTokens: 100 });
+
+    expect(provider.requests[0]).not.toHaveProperty('system');
+  });
+
   it('offers only the allowed read tools to the model', async () => {
     const provider = createScriptedProvider([{ content: [] }]);
     const { caller } = callerFor(provider, {

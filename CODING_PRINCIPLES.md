@@ -194,8 +194,11 @@ guarantee. Breaking one needs an explicit decision from the owner, recorded in
   version; nothing updates a submitted version in place.
 - **Agents draft, people decide.** No agent code path can approve a gate, merge
   a PR, trigger a deployment or write to a system of record.
-- **Separation of duties.** Anyone who authored or edited a version in a review
-  package cannot decide that package's gates. This is enforced in code, with a test.
+- **Separation of duties is a setting** (ADR 0006). `SEPARATION_OF_DUTIES` is
+  `off` (the default for now), `editors` or `editors-and-submitters`. The rule
+  stays in code with a test for each mode; the gate's role check always applies,
+  and every decision's audit event records whether the decider edited or
+  submitted the package.
 - **Vendor-neutral AI layer.** Agents and the workflow depend only on the
   internal `ModelProvider`, `CodingAgent` and `StageAgent` contracts in
   `src/ai`. Only files under `src/ai-adapters/<vendor>/` may import an AI

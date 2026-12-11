@@ -26,6 +26,12 @@ const FORMATS = new Set(['markdown', 'text', 'json']);
  * @property {boolean} allowExternal Whether data may be sent to an external model.
  * @property {number} [maxToolTurns] Most rounds of tool calls in one model call.
  * @property {() => number} [clock] Monotonic milliseconds, for the run's duration.
+ * @property {RuntimeLogger} [logger] Where a failure to record a failed run is reported.
+ */
+
+/**
+ * @typedef {object} RuntimeLogger
+ * @property {(details: Record<string, unknown>, message: string) => void} error Log an error.
  */
 
 /**
@@ -39,10 +45,11 @@ const FORMATS = new Set(['markdown', 'text', 'json']);
  * Run the stage agent for a stage run's current drafting step.
  * @param {AgentRuntimeDeps} deps Dependencies.
  * @param {string} stageRunId Stage run to draft for.
+ * @param {{ jobId?: string }} [options] The job running it, recorded on the run.
  * @returns {Promise<AgentRunResult>} The run.
  * @throws {AgentRunError | ProviderError} When the run fails; it is recorded as failed first.
  */
-export async function runStageAgent(deps, stageRunId) {
+export async function runStageAgent(deps, stageRunId, { jobId } = {}) {
   const { store, clock = () => performance.now() } = deps;
   const step = await store.findDraftingStep(stageRunId);
   const stage = stageFor(deps.stages, step.stageKey);
@@ -55,6 +62,7 @@ export async function runStageAgent(deps, stageRunId) {
     templateVersion: agent.templateVersion,
     provider: provider.id,
     model,
+    ...(jobId === undefined ? {} : { jobId }),
   });
   const started = clock();
   /** @type {ToolRefusalRecord[]} */
@@ -98,7 +106,15 @@ export async function runStageAgent(deps, stageRunId) {
     });
     return { agentRunId, ...result };
   } catch (error) {
-    await store.failAgentRun({ ...outcome(), errorCode: errorCode(error) });
+    try {
+      await store.failAgentRun({ ...outcome(), errorCode: errorCode(error) });
+    } catch (recordError) {
+      // Keep the run's own error: it is the one the job retries or fails on.
+      deps.logger?.error(
+        { agentRunId, errorCode: errorCode(error), recordError },
+        'could not record the failed agent run',
+      );
+    }
     throw error;
   }
 }

@@ -1,7 +1,9 @@
 // @ts-check
 // Database side of an agent run: claim the drafting step, load the agent's inputs, and record
 // the result. The model call happens between these, outside any transaction.
+import { randomUUID } from 'node:crypto';
 import { InvalidTransitionError, NotFoundError } from '../errors/index.js';
+import { AGENT_RUN_JOB_TYPE, AGENT_RUN_MAX_ATTEMPTS, enqueueJob } from '../jobs/index.js';
 import { audit, lockInitiative, workflowTransaction } from './context.js';
 import { stageByKey } from './plan.js';
 import { insertOpenQuestion } from './questions.js';
@@ -29,6 +31,7 @@ import { insertVersion } from './versions.js';
  * @property {string} templateVersion Prompt template version.
  * @property {string} provider Provider ID the route resolved to.
  * @property {string} model Model the route resolved to.
+ * @property {string} [jobId] Job that started the run, if a job did.
  */
 
 /**
@@ -162,8 +165,8 @@ export function startAgentRun(deps, start) {
     const now = deps.now();
     const { rows } = await tx.query(
       `INSERT INTO agent_runs (stage_run_id, agent_key, agent_version, provider, model,
-         template_version, status, cycle, started_at, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'running', $7, $8, $8) RETURNING id`,
+         template_version, status, cycle, started_at, created_at, job_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'running', $7, $8, $8, $9) RETURNING id`,
       [
         step.stageRunId,
         start.agentKey,
@@ -173,6 +176,7 @@ export function startAgentRun(deps, start) {
         start.templateVersion,
         step.cycle,
         now,
+        start.jobId ?? null,
       ],
     );
     const agentRunId = rows[0].id;
@@ -416,5 +420,113 @@ export function failAgentRun(deps, outcome) {
       errorCode: outcome.errorCode,
       outputVersionIds: [],
     });
+  });
+}
+
+/**
+ * Whether a job already drafted: one of its runs succeeded or was superseded. A retried job
+ * (its worker died after the run finished) then has nothing left to do.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {string} jobId Job.
+ * @returns {Promise<boolean>} True when the job's run already finished.
+ */
+export async function jobAlreadyDrafted(deps, jobId) {
+  const { rows } = await deps.pool.query(
+    `SELECT 1 FROM agent_runs WHERE job_id = $1 AND status IN ('succeeded', 'superseded')`,
+    [jobId],
+  );
+  return rows.length > 0;
+}
+
+/** The platform's own identity, for steps it pauses when an agent keeps failing. */
+/** @type {import('./context.js').AuditActor} */
+const RUNTIME_ACTOR = { type: 'system', id: 'agent-runtime' };
+
+/**
+ * Pause the drafting step of a cycle after its agent failed for good, so a person can re-run
+ * it (core-design section 5: an agent error pauses the step and never reworks upstream). Does
+ * nothing when the step is no longer running in that cycle.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {{ stageRunId: string, cycle: number }} target Stage run and cycle.
+ * @returns {Promise<boolean>} Whether a step was paused.
+ */
+export async function pauseDraftingStep(deps, { stageRunId, cycle }) {
+  const { rows } = await deps.pool.query('SELECT initiative_id FROM stage_runs WHERE id = $1', [
+    stageRunId,
+  ]);
+  if (rows.length === 0) {
+    return false;
+  }
+  const initiativeId = rows[0].initiative_id;
+  return workflowTransaction(deps, async (tx) => {
+    await lockInitiative(tx, initiativeId);
+    const step = await currentDraftingStep(tx, deps, stageRunId);
+    if (step === undefined || step.cycle !== cycle || step.state !== 'running') {
+      return false;
+    }
+    await tx.query(`UPDATE step_runs SET state = 'paused' WHERE id = $1`, [step.stepRunId]);
+    audit(
+      tx,
+      deps,
+      RUNTIME_ACTOR,
+      'step_run.paused',
+      { type: 'step_run', id: step.stepRunId },
+      initiativeId,
+      { stageRunId, cycle, reason: 'agent_failed' },
+    );
+    return true;
+  });
+}
+
+/**
+ * Ask for the stage agent to draft again: resume a paused drafting step, or re-draft a running
+ * one, by queueing a new agent-run job. Refused while one is already queued or running.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {string} stageRunId Stage run.
+ * @param {Actor} actor Who asked.
+ * @returns {Promise<{ jobId: string }>} The queued job.
+ * @throws {NotFoundError} When the stage run does not exist.
+ * @throws {InvalidTransitionError} When no drafting step can be re-run, or a run is queued.
+ */
+export async function requestAgentRun(deps, stageRunId, actor) {
+  const found = await currentDraftingStep(deps.pool, deps, stageRunId);
+  if (found === undefined || !['running', 'paused'].includes(found.state)) {
+    throw new InvalidTransitionError('No agent drafting step is running or paused');
+  }
+  return workflowTransaction(deps, async (tx) => {
+    await lockInitiative(tx, found.initiativeId);
+    const step = await currentDraftingStep(tx, deps, stageRunId);
+    if (step?.stepRunId !== found.stepRunId || !['running', 'paused'].includes(step.state)) {
+      throw new InvalidTransitionError('The drafting step changed; try again');
+    }
+    const { rows: queued } = await tx.query(
+      `SELECT 1 FROM jobs WHERE type = $1 AND payload->>'stageRunId' = $2
+         AND status IN ('pending', 'running')`,
+      [AGENT_RUN_JOB_TYPE, stageRunId],
+    );
+    if (queued.length > 0) {
+      throw new InvalidTransitionError('An agent run is already queued for this stage run');
+    }
+    const entity = { type: /** @type {const} */ ('step_run'), id: step.stepRunId };
+    if (step.state === 'paused') {
+      await tx.query(`UPDATE step_runs SET state = 'running' WHERE id = $1`, [step.stepRunId]);
+      audit(tx, deps, actor, 'step_run.resumed', entity, step.initiativeId, { stageRunId });
+    }
+    const job = await enqueueJob(
+      tx,
+      {
+        type: AGENT_RUN_JOB_TYPE,
+        payload: { initiativeId: step.initiativeId, stageRunId, cycle: step.cycle },
+        idempotencyKey: `agent-run:${stageRunId}:${step.cycle}:rerun:${randomUUID()}`,
+        maxAttempts: AGENT_RUN_MAX_ATTEMPTS,
+      },
+      { now: deps.now },
+    );
+    audit(tx, deps, actor, 'agent_run.requested', entity, step.initiativeId, {
+      stageRunId,
+      cycle: step.cycle,
+      jobId: job.id,
+    });
+    return { jobId: job.id };
   });
 }

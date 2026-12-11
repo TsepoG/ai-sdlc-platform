@@ -10,6 +10,7 @@ import {
 import { GithubOidcStack } from './github-oidc-stack.js';
 import { PlatformStack } from './platform-stack.js';
 import { RegistryStack } from './registry-stack.js';
+import { SecretsStack } from './secrets-stack.js';
 
 /**
  * Read a CDK context value as a string, falling back to a default.
@@ -39,11 +40,14 @@ export function createApp(app = new App()) {
   }
   const env = /** @type {keyof typeof ENV_SETTINGS} */ (platformEnv);
 
+  const secrets = new SecretsStack(app, `${APP_NAME}-secrets-${env}`, { platformEnv: env });
   const stacks = [
     new RegistryStack(app, `${APP_NAME}-registry-${env}`, { platformEnv: env }),
+    secrets,
     new PlatformStack(app, `${APP_NAME}-${env}`, {
       platformEnv: env,
       imageTag: contextString(app, 'imageTag', PLACEHOLDER_IMAGE_TAG),
+      anthropicApiKeySecret: secrets.anthropicApiKey,
     }),
     new GithubOidcStack(app, `${APP_NAME}-github-oidc`, {
       githubSubjectPrefix: contextString(app, 'githubSubjectPrefix', DEFAULT_GITHUB_SUBJECT_PREFIX),

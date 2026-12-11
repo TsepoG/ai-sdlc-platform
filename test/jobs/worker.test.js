@@ -85,7 +85,7 @@ function enqueue(input = {}) {
 
 /**
  * Build a worker on the test database.
- * @param {Record<string, import('../../src/jobs/index.js').JobHandler>} handlers Handlers by type.
+ * @param {Record<string, import('../../src/jobs/index.js').JobHandlerEntry>} handlers Handlers by type.
  * @param {{ pool?: import('pg').Pool, logger?: typeof quietLogger }} [options] Overrides.
  * @returns {ReturnType<typeof createJobWorker>} The worker.
  */
@@ -323,6 +323,122 @@ describe('createJobWorker.runOnce', () => {
     advance(settings.leaseMs + 1);
     expect(await healthy.runOnce()).toBe('done');
     expect(await job()).toMatchObject({ status: 'done', attempts: 2 });
+  });
+});
+
+describe('createJobWorker: attempt limits and final failure', () => {
+  /**
+   * A handler that always throws `error` and records each final-failure call.
+   * @param {unknown} error What to throw.
+   * @returns {{ handler: import('../../src/jobs/index.js').JobHandlerEntry, failed: Array<{ payload: unknown, attempt: number }> }}
+   *   The handler and its onFailed calls.
+   */
+  function failingWith(error) {
+    /** @type {Array<{ payload: unknown, attempt: number }>} */
+    const failed = [];
+    return {
+      failed,
+      handler: {
+        run: async () => {
+          throw error;
+        },
+        onFailed: async (payload, context) => {
+          failed.push({ payload, attempt: context.attempt });
+        },
+      },
+    };
+  }
+
+  it('runs a handler given as { run }', async () => {
+    await enqueue();
+    /** @type {unknown[]} */
+    const seen = [];
+
+    const outcome = await worker({
+      test: { run: async (payload) => void seen.push(payload) },
+    }).runOnce();
+
+    expect(outcome).toBe('done');
+    expect(seen).toEqual([{ n: 1 }]);
+  });
+
+  it("uses the job's own attempt limit, and calls onFailed once after the last attempt", async () => {
+    await enqueue({ maxAttempts: 2 });
+    const { handler, failed } = failingWith(new Error('down'));
+    const failing = worker({ test: handler });
+
+    expect(await failing.runOnce()).toBe('retry');
+    expect(failed).toEqual([]);
+    advance(BASE_MS);
+    expect(await failing.runOnce()).toBe('failed');
+
+    expect(await job()).toMatchObject({ status: 'failed', attempts: 2 });
+    expect(failed).toEqual([{ payload: { n: 1 }, attempt: 2 }]);
+  });
+
+  it('fails at once, without retrying, when the error says a retry cannot help', async () => {
+    await enqueue();
+    const error = Object.assign(new Error('bad request'), { retryable: false });
+    const { handler, failed } = failingWith(error);
+
+    expect(await worker({ test: handler }).runOnce()).toBe('failed');
+
+    expect(await job()).toMatchObject({ status: 'failed', attempts: 1 });
+    expect(failed).toHaveLength(1);
+    const [event] = await listAuditEvents(db.pool);
+    expect(event.data).toEqual({ type: 'test', attempts: 1, reason: 'not_retryable' });
+  });
+
+  it('still retries an error that says it is retryable', async () => {
+    await enqueue();
+    const { handler } = failingWith(Object.assign(new Error('busy'), { retryable: true }));
+
+    expect(await worker({ test: handler }).runOnce()).toBe('retry');
+  });
+
+  it('logs an onFailed that throws, and still reports the job failed', async () => {
+    await enqueue({ maxAttempts: 1 });
+    /** @type {unknown[][]} */
+    const errors = [];
+    const logger = {
+      ...quietLogger,
+      error: (/** @type {unknown[]} */ ...args) => void errors.push(args),
+    };
+    const handler = {
+      run: async () => {
+        throw new Error('down');
+      },
+      onFailed: async () => {
+        throw new Error('pause failed');
+      },
+    };
+
+    expect(await worker({ test: handler }, { logger }).runOnce()).toBe('failed');
+    expect(errors).toHaveLength(1);
+    expect(errors[0][1]).toBe('job onFailed handler failed');
+  });
+
+  it('calls onFailed for a job whose last attempt died, using its own attempt limit', async () => {
+    await enqueue({ maxAttempts: 1 });
+    await db.pool.query(`UPDATE jobs SET status = 'running', attempts = 1, locked_at = $1`, [
+      clock,
+    ]);
+    advance(settings.leaseMs + 1);
+    const { handler, failed } = failingWith(new Error('unused'));
+
+    expect(await worker({ test: handler }).runOnce()).toBe('idle');
+
+    expect(await job()).toMatchObject({ status: 'failed', attempts: 1 });
+    expect(failed).toEqual([{ payload: { n: 1 }, attempt: 1 }]);
+  });
+
+  it('stores the attempt limit on the job', async () => {
+    await enqueue({ maxAttempts: 2 });
+    await enqueue({ idempotencyKey: 'key-2' });
+
+    const { rows } = await db.pool.query('SELECT max_attempts FROM jobs ORDER BY idempotency_key');
+
+    expect(rows).toEqual([{ max_attempts: 2 }, { max_attempts: null }]);
   });
 });
 

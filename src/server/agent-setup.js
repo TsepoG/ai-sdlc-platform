@@ -1,0 +1,150 @@
+// @ts-check
+// Build the agent runtime at startup: model catalogue, routing, providers, tools and agents,
+// each checked before the service starts. The Anthropic provider is registered only while
+// external models are allowed, which config refuses in every deployed environment.
+import { readFile } from 'node:fs/promises';
+import {
+  assertAllowListsReadOnly,
+  createAgentRunHandler,
+  createToolRegistry,
+} from '../agents/index.js';
+import { createBriefAgent, loadBriefTemplate } from '../agents/brief/index.js';
+import {
+  createProviderRegistry,
+  createStubProvider,
+  findModel,
+  parseModels,
+  parseRouting,
+  STUB_PROVIDER_ID,
+} from '../ai/index.js';
+import { createAnthropicProvider } from '../ai-adapters/anthropic/index.js';
+import { ConfigError } from '../errors/index.js';
+import { createAgentRunStore } from '../initiatives/index.js';
+
+/** @import { StageAgent, ModelCatalogue, ProviderRegistry } from '../ai/index.js' */
+/** @import { AgentRuntimeDeps } from '../agents/index.js' */
+/** @import { JobHandlerWithFailure } from '../jobs/index.js' */
+/** @import { StageDefinition } from '../stages/index.js' */
+
+/**
+ * @typedef {object} AgentSetupDeps
+ * @property {import('../config/index.js').Config} config Validated configuration.
+ * @property {ReadonlyArray<StageDefinition>} stages Loaded stages.
+ * @property {import('pg').Pool} pool Database pool.
+ * @property {import('../content/index.js').ContentStore} contentStore Content store.
+ * @property {import('pino').Logger} logger Logger.
+ */
+
+/**
+ * @typedef {object} AgentSetup
+ * @property {AgentRuntimeDeps} runtime Runtime dependencies.
+ * @property {JobHandlerWithFailure} handler The agent-run job handler.
+ */
+
+/**
+ * Read a configuration file.
+ * @param {string} path File path.
+ * @returns {Promise<string>} Its text.
+ * @throws {ConfigError} When it cannot be read.
+ */
+async function readConfigFile(path) {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    throw new ConfigError(`Configuration file ${path} cannot be read`, { cause: error });
+  }
+}
+
+/**
+ * Enabled stages with a step the agent drafts: their agent must exist and their route must be
+ * usable.
+ * @param {ReadonlyArray<StageDefinition>} stages Stages.
+ * @returns {StageDefinition[]} Stages that use an agent.
+ */
+function draftingStages(stages) {
+  return stages.filter(
+    (stage) =>
+      stage.enabled &&
+      stage.steps.some((step) => step.type === 'work' && step.agentDrafts === true),
+  );
+}
+
+/**
+ * Refuse to start when an enabled stage's agent is missing, or its route resolves to a model
+ * without prices in the catalogue (so no run could record its cost).
+ * @param {ReadonlyArray<StageDefinition>} stages Stages.
+ * @param {{ agents: ReadonlyMap<string, StageAgent>, providers: ProviderRegistry, models: ModelCatalogue }} setup
+ *   Agents, providers and the catalogue.
+ * @returns {void}
+ * @throws {ConfigError} When a stage cannot run its agent.
+ */
+function assertStagesRunnable(stages, { agents, providers, models }) {
+  for (const stage of draftingStages(stages)) {
+    if (!agents.has(stage.agent)) {
+      throw new ConfigError(
+        `Stage "${stage.key}" names agent "${stage.agent}", which is not registered`,
+      );
+    }
+    const { provider, model } = providers.resolve(stage.key);
+    if (provider.id !== STUB_PROVIDER_ID && findModel(models, provider.id, model) === undefined) {
+      throw new ConfigError(
+        `Stage "${stage.key}" routes to ${provider.id} model "${model}", which has no prices in the model catalogue`,
+      );
+    }
+  }
+}
+
+/**
+ * Build the agent runtime and its job handler.
+ * @param {AgentSetupDeps} deps Dependencies.
+ * @returns {Promise<AgentSetup>} Runtime and handler.
+ * @throws {ConfigError | import('../errors/index.js').RoutingError} When configuration is invalid.
+ */
+export async function createAgentSetup({ config, stages, pool, contentStore, logger }) {
+  const { ai } = config;
+  const models = parseModels(await readConfigFile(ai.modelsFile));
+  const routing = parseRouting(await readConfigFile(ai.routingFile), {
+    BRIEF_MODEL: ai.briefModel,
+  });
+  const providers = createProviderRegistry(routing, { allowExternal: ai.allowExternalModel });
+  providers.register(createStubProvider());
+  if (ai.allowExternalModel) {
+    providers.register(
+      createAnthropicProvider({
+        models,
+        apiKey: ai.anthropicApiKey,
+        timeoutMs: ai.timeoutMs,
+        maxRetries: ai.maxRetries,
+      }),
+    );
+  }
+  const tools = createToolRegistry();
+  assertAllowListsReadOnly(stages, tools);
+  const brief = createBriefAgent(await loadBriefTemplate(ai.templatesDir));
+  /** @type {ReadonlyMap<string, StageAgent>} */
+  const agents = new Map([[brief.key, brief]]);
+  assertStagesRunnable(stages, { agents, providers, models });
+  /** @type {AgentRuntimeDeps} */
+  const runtime = {
+    store: createAgentRunStore({ pool, stages, contentStore }),
+    stages,
+    agents,
+    providers,
+    tools,
+    allowExternal: ai.allowExternalModel,
+    logger,
+  };
+  logger.info(
+    {
+      allowExternalModel: ai.allowExternalModel,
+      routes: Object.fromEntries(
+        draftingStages(stages).map((stage) => {
+          const { provider, model } = providers.resolve(stage.key);
+          return [stage.key, `${provider.id}/${model}`];
+        }),
+      ),
+    },
+    'agent runtime ready',
+  );
+  return { runtime, handler: createAgentRunHandler(runtime, logger) };
+}

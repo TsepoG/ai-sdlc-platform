@@ -28,6 +28,7 @@ beforeAll(async () => {
     pool: db.pool,
     stages,
     contentStore: createLocalContentStore({ dir }),
+    separationOfDuties: 'editors-and-submitters',
   });
   ({ app } = buildTestServer({
     stages,
@@ -83,6 +84,24 @@ describe('workflow routes', () => {
     state.artifactId = run.artifacts.find(
       (/** @type {{ type: string }} */ a) => a.type === 'epics',
     ).id;
+  });
+
+  it('refuses to queue an agent run while the first one is still queued (409)', async () => {
+    const response = await send('POST', `/stage-runs/${state.stageRunId}/agent-runs`, AUTHOR);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.message).toMatch(/already queued/);
+  });
+
+  it('queues an agent run (202) once none is queued', async () => {
+    // No worker runs here: settle the job creation queued, as if it had run.
+    await db.pool.query(`UPDATE jobs SET status = 'done' WHERE type = 'agent-run'`);
+
+    const response = await send('POST', `/stage-runs/${state.stageRunId}/agent-runs`, AUTHOR);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toEqual({ jobId: expect.any(String) });
+    await db.pool.query(`UPDATE jobs SET status = 'done' WHERE type = 'agent-run'`);
   });
 
   it('saves a version (201) and reads it back with its content', async () => {
@@ -185,6 +204,7 @@ describe('workflow route errors', () => {
     ['GET', '/initiatives/not-a-uuid', undefined],
     ['POST', `/gate-runs/${UNKNOWN_ID}/decisions`, { outcome: 'maybe', packageHash: 'x' }],
     ['POST', `/stage-runs/${UNKNOWN_ID}/packages`, { versionIds: [] }],
+    ['POST', '/stage-runs/not-a-uuid/agent-runs', undefined],
   ])('refuses %s %s with an invalid body or id (400)', async (method, url, payload) => {
     const response = await send(/** @type {'GET' | 'POST'} */ (method), url, AUTHOR, payload);
 
@@ -209,6 +229,12 @@ describe('workflow route errors', () => {
     expect(response.json().error.message).not.toContain('42');
   });
 
+  it('returns 404 when asked to re-run the agent of an unknown stage run', async () => {
+    const response = await send('POST', `/stage-runs/${UNKNOWN_ID}/agent-runs`, AUTHOR);
+
+    expect(response.statusCode).toBe(404);
+  });
+
   it('returns 404 for an unknown Initiative', async () => {
     const response = await send('GET', `/initiatives/${UNKNOWN_ID}`, AUTHOR);
 
@@ -221,6 +247,7 @@ describe('when the workflow API is off', () => {
     ['POST', '/initiatives'],
     ['GET', `/initiatives/${UNKNOWN_ID}`],
     ['POST', `/gate-runs/${UNKNOWN_ID}/decisions`],
+    ['POST', `/stage-runs/${UNKNOWN_ID}/agent-runs`],
   ])('does not register %s %s (404)', async (method, url) => {
     const { app: off } = buildTestServer();
 

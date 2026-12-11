@@ -1,10 +1,11 @@
 // @ts-check
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalContentStore } from '../../src/content/index.js';
-import { StageConfigError } from '../../src/errors/index.js';
+import { ConfigError, RoutingError, StageConfigError } from '../../src/errors/index.js';
+import { loadStages } from '../../src/stages/index.js';
 import { createApp } from '../../src/server/index.js';
 import { createTestDatabase } from '../db/test-database.js';
 import { captureLogger, REAL_STAGES_DIR, testConfig } from './helpers.js';
@@ -134,5 +135,86 @@ describe('createApp', () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json().error.message).toBe('Initiative not found');
+  });
+
+  it('builds the agent runtime on the stub while external models are off', async () => {
+    const { logger, lines } = captureLogger();
+
+    app = await create({ logger });
+
+    expect(lines()).toContainEqual(
+      expect.objectContaining({
+        msg: 'agent runtime ready',
+        allowExternalModel: false,
+        routes: { brief: 'stub/stub-model' },
+      }),
+    );
+  });
+
+  it('routes Brief to Anthropic when external models are allowed locally, without calling it', async () => {
+    const { logger, lines } = captureLogger();
+    const ai = {
+      ...testConfig.ai,
+      allowExternalModel: true,
+      anthropicApiKey: 'sk-test-not-a-real-key',
+      briefModel: 'claude-sonnet-5-5',
+    };
+
+    app = await create({ config: { ...testConfig, ai }, logger });
+
+    const ready = lines().find((line) => line.msg === 'agent runtime ready');
+    expect(ready).toMatchObject({ routes: { brief: 'anthropic/claude-sonnet-5-5' } });
+    expect(JSON.stringify(lines())).not.toContain('sk-test-not-a-real-key');
+  });
+
+  it('refuses to start when the routed model has no prices in the catalogue', async () => {
+    const ai = {
+      ...testConfig.ai,
+      allowExternalModel: true,
+      anthropicApiKey: 'sk-test-not-a-real-key',
+      briefModel: 'unpriced-model',
+    };
+
+    await expect(create({ config: { ...testConfig, ai } })).rejects.toThrow(
+      /no prices in the model catalogue/,
+    );
+  });
+
+  it.each([
+    ['templates', { templatesDir: '/nowhere/templates' }, ConfigError],
+    ['models', { modelsFile: '/nowhere/models.yaml' }, ConfigError],
+    ['routing', { routingFile: '/nowhere/routing.yaml' }, ConfigError],
+  ])('refuses to start without its %s file', async (_name, change, type) => {
+    const config = { ...testConfig, ai: { ...testConfig.ai, ...change } };
+
+    await expect(create({ config })).rejects.toBeInstanceOf(type);
+  });
+
+  it('refuses to start on a routing file it cannot parse', async () => {
+    const routingFile = join(dir, 'routing.yaml');
+    await writeFile(routingFile, 'stages: [');
+    const config = { ...testConfig, ai: { ...testConfig.ai, routingFile } };
+
+    await expect(create({ config })).rejects.toBeInstanceOf(RoutingError);
+  });
+
+  it('refuses to start when an enabled stage names an agent that is not registered', async () => {
+    const stages = (await loadStages(REAL_STAGES_DIR)).map((stage) =>
+      stage.key === 'brief' ? { ...stage, agent: 'missing-agent' } : stage,
+    );
+
+    await expect(create({ loadStages: async () => stages })).rejects.toThrow(
+      /agent "missing-agent", which is not registered/,
+    );
+  });
+
+  it('refuses to start when a stage allow-lists a tool the platform does not offer', async () => {
+    const stages = (await loadStages(REAL_STAGES_DIR)).map((stage) =>
+      stage.key === 'brief' ? { ...stage, agentTools: ['update_ticket'] } : stage,
+    );
+
+    await expect(create({ loadStages: async () => stages })).rejects.toBeInstanceOf(
+      StageConfigError,
+    );
   });
 });
