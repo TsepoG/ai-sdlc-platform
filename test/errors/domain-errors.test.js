@@ -11,6 +11,7 @@ import {
   ValidationError,
   InvalidTransitionError,
   NotAuthorisedError,
+  ProviderError,
   RoutingError,
   SeparationOfDutiesError,
   StageConfigError,
@@ -81,5 +82,27 @@ describe('StageConfigError', () => {
     const cause = new Error('yaml said no');
 
     expect(new StageConfigError(issues, { cause }).cause).toBe(cause);
+  });
+});
+
+describe('ProviderError', () => {
+  it('is a 502 AppError that says why it failed and whether a retry can help', () => {
+    const cause = new Error('vendor detail');
+
+    const error = new ProviderError('Model call failed', {
+      reason: 'rate_limited',
+      retryable: true,
+      cause,
+    });
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      name: 'ProviderError',
+      statusCode: 502,
+      code: 'PROVIDER_ERROR',
+      reason: 'rate_limited',
+      retryable: true,
+    });
+    expect(error.cause).toBe(cause);
   });
 });

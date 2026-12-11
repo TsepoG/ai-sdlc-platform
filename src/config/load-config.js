@@ -30,6 +30,17 @@ import { envSchema } from './schema.js';
  */
 
 /**
+ * @typedef {object} AiConfig
+ * @property {boolean} allowExternalModel Whether any non-stub model provider may be called.
+ * @property {string | undefined} anthropicApiKey Anthropic API key; never log it.
+ * @property {string} briefModel Model ID for the Brief stage, substituted into routing.
+ * @property {number} timeoutMs Per-request model timeout.
+ * @property {number} maxRetries Retries the vendor SDK makes for retryable errors.
+ * @property {string} modelsFile Models catalogue (prices, context sizes).
+ * @property {string} routingFile Routing configuration.
+ */
+
+/**
  * @typedef {object} Config
  * @property {'development' | 'test' | 'production'} nodeEnv Runtime mode.
  * @property {number} port HTTP listen port.
@@ -42,6 +53,7 @@ import { envSchema } from './schema.js';
  * @property {boolean} workflowApiEnabled Whether the workflow routes are registered (local/test only).
  * @property {'none' | 'dev-headers'} authMode How callers are identified (dev headers local/test only).
  * @property {WorkerConfig} worker Background job worker settings.
+ * @property {AiConfig} ai Model provider settings.
  */
 
 /**
@@ -91,6 +103,15 @@ export function loadConfig(source = process.env) {
       backoffBaseMs: env.WORKER_BACKOFF_BASE_MS,
       maxAttempts: env.WORKER_MAX_ATTEMPTS,
       leaseMs: env.WORKER_LEASE_MS,
+    }),
+    ai: Object.freeze({
+      allowExternalModel: env.ALLOW_EXTERNAL_MODEL,
+      anthropicApiKey: env.ANTHROPIC_API_KEY,
+      briefModel: env.BRIEF_MODEL,
+      timeoutMs: env.MODEL_TIMEOUT_MS,
+      maxRetries: env.MODEL_MAX_RETRIES,
+      modelsFile: env.MODELS_FILE,
+      routingFile: env.ROUTING_FILE,
     }),
   });
 }

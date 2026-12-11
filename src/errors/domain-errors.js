@@ -7,6 +7,7 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
+const HTTP_BAD_GATEWAY = 502;
 
 /**
  * @typedef {object} CauseOptions
@@ -162,4 +163,45 @@ export class UnauthenticatedError extends FixedAppError {
   static statusCode = HTTP_UNAUTHORIZED;
   /** @override */
   static code = 'UNAUTHENTICATED';
+}
+
+/** Why a model provider call failed, in vendor-neutral terms. */
+export const PROVIDER_FAILURES = /** @type {const} */ ([
+  'rate_limited',
+  'overloaded',
+  'timeout',
+  'connection',
+  'server_error',
+  'bad_request',
+  'auth',
+  'not_found',
+  'refused',
+  'model_not_configured',
+  'invalid_output',
+]);
+
+/**
+ * A model provider call failed. `retryable` says whether trying again can help (rate limit,
+ * overload, timeout) or not (bad request, auth); the job worker uses it to skip pointless retries.
+ * The message never carries the request, the response body or the API key.
+ */
+export class ProviderError extends FixedAppError {
+  /** @override */
+  static statusCode = HTTP_BAD_GATEWAY;
+  /** @override */
+  static code = 'PROVIDER_ERROR';
+
+  /**
+   * Create a provider error.
+   * @param {string} message Short, secret-free description.
+   * @param {{ reason: typeof PROVIDER_FAILURES[number], retryable: boolean, cause?: unknown }} details
+   *   Vendor-neutral reason, whether a retry can help, and the wrapped error.
+   */
+  constructor(message, { reason, retryable, cause }) {
+    super(message, { cause });
+    /** @type {typeof PROVIDER_FAILURES[number]} */
+    this.reason = reason;
+    /** @type {boolean} */
+    this.retryable = retryable;
+  }
 }

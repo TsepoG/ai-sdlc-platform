@@ -30,6 +30,8 @@ const HEALTH_CHECK_GRACE_SECONDS = 60;
 const HEALTH_CHECK_INTERVAL_SECONDS = 15;
 const PLACEHOLDER_SECRET_VALUE = 'REPLACE_ME_SET_MANUALLY';
 const SUBNET_CIDR_MASK = 24;
+/** Model the Brief stage routes to (config/routing.yaml); priced in config/models.yaml. */
+const BRIEF_MODEL = 'claude-sonnet-5-5';
 /** Prefix of every content key (src/content stores `sha256/<hash>`). */
 const CONTENT_KEY_PREFIX = 'sha256/';
 
@@ -123,6 +125,10 @@ export class PlatformStack extends Stack {
           DATABASE_SSL: 'true',
           CONTENT_STORE: 's3',
           CONTENT_BUCKET: this.artifactBucket.bucketName,
+          // External model calls stay off in every deployed environment until security signs off
+          // the provider route (ADR 0005); src/config refuses true here anyway.
+          ALLOW_EXTERNAL_MODEL: 'false',
+          BRIEF_MODEL,
         },
         // Individual fields, never the whole JSON; ECS's execution role reads them at start-up,
         // so the task role itself needs no access to the secret.

@@ -39,11 +39,18 @@ const DEFAULT_POLL_INTERVAL_MS = 1000;
 const DEFAULT_BACKOFF_BASE_MS = 5000;
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_LEASE_MS = 300_000;
+const DEFAULT_MODEL_TIMEOUT_MS = 120_000;
+const DEFAULT_MODEL_MAX_RETRIES = 2;
+/** Models catalogue (prices and context sizes), relative to the working directory. */
+const DEFAULT_MODELS_FILE = 'config/models.yaml';
+/** Routing configuration, relative to the working directory. */
+const DEFAULT_ROUTING_FILE = 'config/routing.yaml';
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
 const port = z.coerce.number().int().min(MIN_PORT).max(MAX_PORT);
 const positiveInt = z.coerce.number().int().positive();
+const nonNegativeInt = z.coerce.number().int().nonnegative();
 /** Only the exact strings `true` and `false`, so a typo never silently means "off". */
 const booleanFlag = z.enum(['true', 'false']).transform((value) => value === 'true');
 
@@ -71,6 +78,14 @@ const baseSchema = z.object({
   WORKER_BACKOFF_BASE_MS: positiveInt.default(DEFAULT_BACKOFF_BASE_MS),
   WORKER_MAX_ATTEMPTS: positiveInt.default(DEFAULT_MAX_ATTEMPTS),
   WORKER_LEASE_MS: positiveInt.default(DEFAULT_LEASE_MS),
+  // Off by default: security has not signed off sending company data to an external model.
+  ALLOW_EXTERNAL_MODEL: booleanFlag.default(false),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  BRIEF_MODEL: z.string().min(1),
+  MODEL_TIMEOUT_MS: positiveInt.default(DEFAULT_MODEL_TIMEOUT_MS),
+  MODEL_MAX_RETRIES: nonNegativeInt.default(DEFAULT_MODEL_MAX_RETRIES),
+  MODELS_FILE: z.string().min(1).default(DEFAULT_MODELS_FILE),
+  ROUTING_FILE: z.string().min(1).default(DEFAULT_ROUTING_FILE),
 });
 
 /**
@@ -108,11 +123,40 @@ function checkCombinations(env, ctx) {
       message: 'must be true in a deployed environment',
     });
   }
+  checkExternalModel(env, undeployed, ctx);
   if (env.CONTENT_STORE === 's3' && env.CONTENT_BUCKET === undefined) {
     ctx.addIssue({
       code: 'custom',
       path: ['CONTENT_BUCKET'],
       message: 'is required when CONTENT_STORE is s3',
+    });
+  }
+}
+
+/**
+ * External model calls stay off in every deployed environment until security signs off the
+ * provider route (ADR 0005), and need an API key wherever they are on.
+ * @param {z.infer<typeof baseSchema>} env Parsed environment.
+ * @param {boolean} undeployed Whether the process runs outside AWS (local or test).
+ * @param {z.core.$RefinementCtx} ctx Zod refinement context.
+ * @returns {void}
+ */
+function checkExternalModel(env, undeployed, ctx) {
+  if (!env.ALLOW_EXTERNAL_MODEL) {
+    return;
+  }
+  if (!undeployed) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ALLOW_EXTERNAL_MODEL'],
+      message: 'can be true only when PLATFORM_ENV is local or test and NODE_ENV is not production',
+    });
+  }
+  if (env.ANTHROPIC_API_KEY === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ANTHROPIC_API_KEY'],
+      message: 'is required when ALLOW_EXTERNAL_MODEL is true',
     });
   }
 }

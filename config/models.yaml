@@ -1,0 +1,5 @@
+# Model catalogue: list prices (US dollars per million tokens) and context sizes, per provider and
+# model. Agent run cost is computed from these; a model that is not listed is never called.
+# Check the provider's pricing page when adding or changing a model.
+anthropic:
+  claude-sonnet-5-5: { inputUsdPerMTok: 2, outputUsdPerMTok: 10, maxContextTokens: 1000000 }

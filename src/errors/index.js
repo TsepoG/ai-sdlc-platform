@@ -11,6 +11,8 @@ export {
   ValidationError,
   InvalidTransitionError,
   NotAuthorisedError,
+  PROVIDER_FAILURES,
+  ProviderError,
   RoutingError,
   SeparationOfDutiesError,
   StageConfigError,

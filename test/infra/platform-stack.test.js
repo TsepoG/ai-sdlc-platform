@@ -51,10 +51,24 @@ describe('PlatformStack', () => {
         { Name: 'APP_VERSION', Value: 'deadbeef' },
         { Name: 'PLATFORM_ENV', Value: 'platform-prod' },
         { Name: 'PORT', Value: '8080' },
+        { Name: 'BRIEF_MODEL', Value: 'claude-sonnet-5-5' },
       ]),
     );
     expect(JSON.stringify(template.toJSON())).toContain(':deadbeef');
   });
+
+  it.each(/** @type {const} */ (['platform-dev', 'platform-prod']))(
+    'keeps external model calls off in %s',
+    (platformEnv) => {
+      const template = synth(platformEnv);
+
+      const [task] = Object.values(template.findResources('AWS::ECS::TaskDefinition'));
+      expect(task.Properties.ContainerDefinitions[0].Environment).toContainEqual({
+        Name: 'ALLOW_EXTERNAL_MODEL',
+        Value: 'false',
+      });
+    },
+  );
 
   it('creates a placeholder model API key secret that is not wired into the task', () => {
     const template = synth('platform-dev');

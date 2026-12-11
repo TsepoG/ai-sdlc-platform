@@ -17,9 +17,22 @@
  */
 
 /**
+ * @typedef {object} ToolResultBlock
+ * @property {'tool_result'} type Block type.
+ * @property {string} toolCallId The `id` of the `tool_call` block this answers.
+ * @property {string} content What the tool returned, or why it was refused (untrusted data).
+ * @property {boolean} isError Whether the call failed or was refused.
+ */
+
+/**
+ * @typedef {ContentBlock | ToolResultBlock} MessageBlock
+ *   A block in a conversation message: model output sent back, or a tool's result.
+ */
+
+/**
  * @typedef {object} Message
  * @property {'user' | 'assistant'} role Who wrote the message.
- * @property {string | ContentBlock[]} content Plain text or content blocks.
+ * @property {string | MessageBlock[]} content Plain text or content blocks.
  */
 
 /**

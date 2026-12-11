@@ -2,6 +2,7 @@
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { RoutingError } from '../errors/index.js';
+import { STUB_PROVIDER_ID } from './stub-provider.js';
 
 /** @import { ModelProvider } from './contracts.js' */
 
@@ -15,7 +16,10 @@ const routeSchema = z.strictObject({
 
 const routingSchema = z.strictObject({
   default: routeSchema,
-  fallback: routeSchema,
+  // The fallback is what every stage uses while external models are off, so it must be the stub.
+  fallback: routeSchema.refine((route) => route.provider === STUB_PROVIDER_ID, {
+    message: `The fallback provider must be "${STUB_PROVIDER_ID}"`,
+  }),
   stages: z.record(z.string(), routeSchema).default({}),
 });
 
@@ -108,11 +112,14 @@ export function parseRouting(text, vars) {
 }
 
 /**
- * Create a registry that maps stages to registered providers using the routing.
+ * Create a registry that maps stages to registered providers using the routing. While
+ * `allowExternal` is false every stage resolves to the fallback (the stub), whatever its route
+ * says, so no external model can be reached.
  * @param {Readonly<Routing>} routing Validated routing.
+ * @param {{ allowExternal?: boolean }} [options] Whether external models may be used (default no).
  * @returns {ProviderRegistry} Registry.
  */
-export function createProviderRegistry(routing) {
+export function createProviderRegistry(routing, { allowExternal = false } = {}) {
   /** @type {Map<string, ModelProvider>} */
   const providers = new Map();
 
@@ -141,6 +148,9 @@ export function createProviderRegistry(routing) {
       providers.set(provider.id, provider);
     },
     resolve(stageKey) {
+      if (!allowExternal) {
+        return resolveFallback(stageKey);
+      }
       const route = Object.hasOwn(routing.stages, stageKey)
         ? routing.stages[stageKey]
         : routing.default;
