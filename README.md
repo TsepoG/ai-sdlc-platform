@@ -4,7 +4,7 @@ An internal **AI-assisted SDLC platform**. For each Initiative (a feature or cha
 
 Seven stages: **Brief → UX design → Tech design → Work breakdown → Build → Deploy → Test**. Jira, Confluence, Figma and GitHub stay the systems of record. The platform runs on AWS and the AI layer is vendor-neutral.
 
-**Status:** Phase 02 (persistence and workflow) is done and running on platform dev; Phase 03 (AI layer and Brief agent) is next. On top of the foundation (Phase 00) and the core rules (Phase 01: stages as configuration, `nextMove`, hashing, decision rights, AI contracts), an Initiative can now be created and walked through the Brief stage against PostgreSQL: immutable versions, hash-bound decisions, an insert-only hash-chained audit trail, an outbox job worker, and an S3 (or local) content store. The workflow API runs locally only until SSO arrives (Phase 04). See [docs/phases/ROADMAP.md](docs/phases/ROADMAP.md).
+**Status:** Phase 03 (AI layer and Brief agent) is done and running on platform dev; Phase 04 (SSO and web app) is next. Starting a Brief stage now queues the Brief agent, which drafts the four Brief documents; external models stay off in deployed environments, so dev drafts with the offline stub. On top of the foundation (Phase 00) and the core rules (Phase 01: stages as configuration, `nextMove`, hashing, decision rights, AI contracts), an Initiative can now be created and walked through the Brief stage against PostgreSQL: immutable versions, hash-bound decisions, an insert-only hash-chained audit trail, an outbox job worker, and an S3 (or local) content store. The workflow API runs locally only until SSO arrives (Phase 04). See [docs/phases/ROADMAP.md](docs/phases/ROADMAP.md).
 
 ## Documents
 
@@ -93,7 +93,7 @@ Steps are one of three types, and unknown keys are rejected:
 
 **Transitions.** `nextMove` in `src/workflow` decides where a stage goes after a step outcome. `done` moves to the next planned step, or approves the stage after the last. `changes_requested` at a gate restarts at the first planned step. `rejected` at a gate cancels the Initiative, or reworks to a stage in `reworkTargets` when a target is given. A failed action pauses. A failed agent-drafted work step pauses. Any other failed work step (people or tests) reworks to the first `reworkTargets` entry, or pauses if there is none. Every other combination throws `InvalidTransitionError`.
 
-**Checking a change.** The server loads and validates the stages at startup and refuses to start on invalid configuration, and `npm test` loads the real files (`test/stages/real-config.test.js`). Run `npm run verify` before opening a PR. AI routing lives alongside in `config/routing.yaml` (every stage on the offline `stub` provider until Phase 03).
+**Checking a change.** The server loads and validates the stages at startup and refuses to start on invalid configuration, and `npm test` loads the real files (`test/stages/real-config.test.js`). Run `npm run verify` before opening a PR. AI routing lives alongside in `config/routing.yaml` (Brief routes to Anthropic, every other stage to the offline `stub` provider; while `ALLOW_EXTERNAL_MODEL` is `false`, every stage uses the stub).
 
 ## Database and workflow
 
@@ -310,7 +310,7 @@ These steps are done once by the owner. Claude Code cannot do them.
 
 ### Current status: platform dev is running
 
-`PLATFORM_DEPLOY_ENABLED` is `true`, so every merge to `main` deploys `platform-dev` after CI passes. Its smoke test checks `/health`, `/ready` (the database over TLS), `/stages` (seven stages) and that the workflow routes return 404. Dev was brought back with Phase 02 on 5 Dec 2026, now with the RDS database and S3 bucket; the ALB gets a new URL each time the stack is recreated.
+`PLATFORM_DEPLOY_ENABLED` is `true`, so every merge to `main` deploys `platform-dev` after CI passes. Its smoke test checks `/health`, `/ready` (the database over TLS), `/stages` (seven stages) and that the workflow routes return 404. Dev was brought back with Phase 02 on 5 Dec 2026, now with the RDS database and S3 bucket, and Phase 03 was deployed on 11 Dec 2026 with the secrets stack; the ALB gets a new URL each time the stack is recreated.
 
 To pause dev again to save cost: set `PLATFORM_DEPLOY_ENABLED` to `false`, then destroy the platform stack (`cd infra && npx cdk destroy ai-sdlc-platform-platform-dev -c platformEnv=platform-dev`). In dev the database and artifact bucket are destroyed with it; the registry stack, the secrets stack (with the API key), the GitHub OIDC stack and the CDK bootstrap remain. To bring it back, set the variable to `true` and merge to `main`.
 
