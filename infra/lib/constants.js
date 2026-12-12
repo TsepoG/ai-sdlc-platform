@@ -39,9 +39,26 @@ export const READY_PATH = '/ready';
  */
 
 /** Per-environment sizing, keyed by platform environment name. */
+// dataClass and externalModel (ADR 0009): dev holds synthetic data only and drafts with the real
+// model; prod is for live data and keeps the model off until security signs off (src/config
+// refuses it there anyway).
 export const ENV_SETTINGS = /** @type {const} */ ({
-  'platform-dev': { natGateways: 1, containerInsights: false, desiredCount: 1, protectData: false },
-  'platform-prod': { natGateways: 2, containerInsights: true, desiredCount: 2, protectData: true },
+  'platform-dev': {
+    natGateways: 1,
+    containerInsights: false,
+    desiredCount: 1,
+    protectData: false,
+    dataClass: 'synthetic',
+    externalModel: true,
+  },
+  'platform-prod': {
+    natGateways: 2,
+    containerInsights: true,
+    desiredCount: 2,
+    protectData: true,
+    dataClass: 'live',
+    externalModel: false,
+  },
 });
 
 /** Platform environments the stacks can be synthesised for. */

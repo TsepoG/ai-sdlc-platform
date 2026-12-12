@@ -200,9 +200,8 @@ export class PlatformStack extends Stack {
           DATABASE_SSL: 'true',
           CONTENT_STORE: 's3',
           CONTENT_BUCKET: this.artifactBucket.bucketName,
-          // External model calls stay off in every deployed environment until security signs off
-          // the provider route (ADR 0005); src/config refuses true here anyway.
-          ALLOW_EXTERNAL_MODEL: 'false',
+          DATA_CLASS: settings.dataClass,
+          ALLOW_EXTERNAL_MODEL: String(settings.externalModel),
           BRIEF_MODEL,
           ...signIn.environment,
         },
@@ -214,7 +213,7 @@ export class PlatformStack extends Stack {
           DATABASE_NAME: EcsSecret.fromSecretsManager(dbSecret, 'dbname'),
           DATABASE_USER: EcsSecret.fromSecretsManager(dbSecret, 'username'),
           DATABASE_PASSWORD: EcsSecret.fromSecretsManager(dbSecret, 'password'),
-          // Injected, but unused while ALLOW_EXTERNAL_MODEL is false (above).
+          // Used only where ALLOW_EXTERNAL_MODEL is true (dev); a placeholder value means the stub.
           ANTHROPIC_API_KEY: EcsSecret.fromSecretsManager(anthropicApiKeySecret),
           ...signIn.secrets,
         },
