@@ -26,6 +26,11 @@ export const LOG_LEVELS = /** @type {const} */ ([
   'trace',
   'silent',
 ]);
+/**
+ * What data an environment may hold (ADR 0009): `synthetic` (written for this project, no client,
+ * company or personal data) or `live`.
+ */
+export const DATA_CLASSES = /** @type {const} */ (['synthetic', 'live']);
 /** Where artifact content is stored. */
 export const CONTENT_STORE_TYPES = /** @type {const} */ (['local', 's3']);
 /**
@@ -133,6 +138,7 @@ const baseSchema = z.object({
   WORKER_BACKOFF_BASE_MS: positiveInt.default(DEFAULT_BACKOFF_BASE_MS),
   WORKER_MAX_ATTEMPTS: positiveInt.default(DEFAULT_MAX_ATTEMPTS),
   WORKER_LEASE_MS: positiveInt.default(DEFAULT_LEASE_MS),
+  DATA_CLASS: z.enum(DATA_CLASSES).default('synthetic'),
   // Off by default: security has not signed off sending company data to an external model.
   ALLOW_EXTERNAL_MODEL: booleanFlag.default(false),
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
@@ -181,7 +187,7 @@ function checkCombinations(env, ctx) {
       message: 'must be true in a deployed environment',
     });
   }
-  checkExternalModel(env, undeployed, ctx);
+  checkExternalModel(env, ctx);
   if (env.CONTENT_STORE === 's3' && env.CONTENT_BUCKET === undefined) {
     ctx.addIssue({
       code: 'custom',
@@ -242,22 +248,46 @@ function checkSessionSettings(env, ctx) {
 }
 
 /**
- * External model calls stay off in every deployed environment until security signs off the
- * provider route (ADR 0005), and need an API key wherever they are on.
+ * Whether the external model may be switched on (ADR 0009): anywhere outside AWS, or on
+ * platform dev while it holds synthetic data only. Never where data may be live, so never in
+ * prod, whatever `NODE_ENV` is.
+ * @param {{ PLATFORM_ENV: string, DATA_CLASS: string }} env Parsed environment.
+ * @returns {boolean} Whether `ALLOW_EXTERNAL_MODEL=true` is allowed.
+ */
+export function externalModelAllowed(env) {
+  if (env.DATA_CLASS !== 'synthetic') {
+    return false;
+  }
+  return (
+    /** @type {readonly string[]} */ (UNDEPLOYED_PLATFORM_ENVS).includes(env.PLATFORM_ENV) ||
+    env.PLATFORM_ENV === 'platform-dev'
+  );
+}
+
+/**
+ * Platform dev never holds live data, and the external model is allowed only where
+ * `externalModelAllowed` says so; it needs an API key wherever it is on.
  * @param {z.infer<typeof baseSchema>} env Parsed environment.
- * @param {boolean} undeployed Whether the process runs outside AWS (local or test).
  * @param {z.core.$RefinementCtx} ctx Zod refinement context.
  * @returns {void}
  */
-function checkExternalModel(env, undeployed, ctx) {
+function checkExternalModel(env, ctx) {
+  if (env.PLATFORM_ENV === 'platform-dev' && env.DATA_CLASS !== 'synthetic') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['DATA_CLASS'],
+      message: 'must be synthetic on platform-dev',
+    });
+  }
   if (!env.ALLOW_EXTERNAL_MODEL) {
     return;
   }
-  if (!undeployed) {
+  if (!externalModelAllowed(env)) {
     ctx.addIssue({
       code: 'custom',
       path: ['ALLOW_EXTERNAL_MODEL'],
-      message: 'can be true only when PLATFORM_ENV is local or test and NODE_ENV is not production',
+      message:
+        'can be true only when DATA_CLASS is synthetic and PLATFORM_ENV is local, test or platform-dev',
     });
   }
   if (env.ANTHROPIC_API_KEY === undefined) {

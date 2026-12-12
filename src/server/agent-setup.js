@@ -1,7 +1,8 @@
 // @ts-check
 // Build the agent runtime at startup: model catalogue, routing, providers, tools and agents,
 // each checked before the service starts. The Anthropic provider is registered only while
-// external models are allowed, which config refuses in every deployed environment.
+// external models are allowed (config refuses that wherever data may be live, ADR 0009) and the
+// key has the shape of a real one.
 import { readFile } from 'node:fs/promises';
 import {
   assertAllowListsReadOnly,
@@ -17,7 +18,10 @@ import {
   parseRouting,
   STUB_PROVIDER_ID,
 } from '../ai/index.js';
-import { createAnthropicProvider } from '../ai-adapters/anthropic/index.js';
+import {
+  createAnthropicProvider,
+  looksLikeAnthropicApiKey,
+} from '../ai-adapters/anthropic/index.js';
 import { ConfigError } from '../errors/index.js';
 import { createAgentRunStore } from '../initiatives/index.js';
 
@@ -39,6 +43,8 @@ import { createAgentRunStore } from '../initiatives/index.js';
  * @typedef {object} AgentSetup
  * @property {AgentRuntimeDeps} runtime Runtime dependencies.
  * @property {JobHandlerWithFailure} handler The agent-run job handler.
+ * @property {boolean} externalModelActive Whether drafts really go to an external model: allowed
+ *   by config and a usable key.
  */
 
 /**
@@ -95,6 +101,28 @@ function assertStagesRunnable(stages, { agents, providers, models }) {
 }
 
 /**
+ * Whether external models are really used: config allows them and the key looks real. A key that
+ * is still the generated placeholder means the stub, with one warning that never shows the value.
+ * @param {import('../config/index.js').AiConfig} ai Model settings.
+ * @param {import('pino').Logger} logger Logger.
+ * @returns {boolean} Whether to register and route to the external provider.
+ */
+function externalModelActive(ai, logger) {
+  if (!ai.allowExternalModel) {
+    return false;
+  }
+  if (looksLikeAnthropicApiKey(ai.anthropicApiKey)) {
+    return true;
+  }
+  logger.warn(
+    { setting: 'ANTHROPIC_API_KEY' },
+    'ALLOW_EXTERNAL_MODEL is true but ANTHROPIC_API_KEY does not look like an Anthropic key ' +
+      '(is the secret still the generated placeholder?); every stage uses the stub',
+  );
+  return false;
+}
+
+/**
  * Build the agent runtime and its job handler.
  * @param {AgentSetupDeps} deps Dependencies.
  * @returns {Promise<AgentSetup>} Runtime and handler.
@@ -102,13 +130,14 @@ function assertStagesRunnable(stages, { agents, providers, models }) {
  */
 export async function createAgentSetup({ config, stages, pool, contentStore, logger }) {
   const { ai } = config;
+  const allowExternal = externalModelActive(ai, logger);
   const models = parseModels(await readConfigFile(ai.modelsFile));
   const routing = parseRouting(await readConfigFile(ai.routingFile), {
     BRIEF_MODEL: ai.briefModel,
   });
-  const providers = createProviderRegistry(routing, { allowExternal: ai.allowExternalModel });
+  const providers = createProviderRegistry(routing, { allowExternal });
   providers.register(createStubProvider());
-  if (ai.allowExternalModel) {
+  if (allowExternal) {
     providers.register(
       createAnthropicProvider({
         models,
@@ -131,12 +160,12 @@ export async function createAgentSetup({ config, stages, pool, contentStore, log
     agents,
     providers,
     tools,
-    allowExternal: ai.allowExternalModel,
+    allowExternal,
     logger,
   };
   logger.info(
     {
-      allowExternalModel: ai.allowExternalModel,
+      allowExternalModel: allowExternal,
       routes: Object.fromEntries(
         draftingStages(stages).map((stage) => {
           const { provider, model } = providers.resolve(stage.key);
@@ -146,5 +175,9 @@ export async function createAgentSetup({ config, stages, pool, contentStore, log
     },
     'agent runtime ready',
   );
-  return { runtime, handler: createAgentRunHandler(runtime, logger) };
+  return {
+    runtime,
+    handler: createAgentRunHandler(runtime, logger),
+    externalModelActive: allowExternal,
+  };
 }
