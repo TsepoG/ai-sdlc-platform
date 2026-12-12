@@ -48,12 +48,26 @@ const DEFAULT_MODELS_FILE = 'config/models.yaml';
 const DEFAULT_ROUTING_FILE = 'config/routing.yaml';
 /** Versioned prompt templates and rubrics, relative to the working directory. */
 const DEFAULT_TEMPLATES_DIR = 'config/templates';
+const DEFAULT_SESSION_IDLE_MINUTES = 120;
+const DEFAULT_SESSION_MAX_HOURS = 12;
+const DEFAULT_AUTH_CLEANUP_INTERVAL_MS = 3_600_000;
+const MINUTES_PER_HOUR = 60;
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
 const port = z.coerce.number().int().min(MIN_PORT).max(MAX_PORT);
 const positiveInt = z.coerce.number().int().positive();
 const nonNegativeInt = z.coerce.number().int().nonnegative();
+/**
+ * An origin (scheme, host, optional port), with no path, query or fragment, normalised.
+ */
+const origin = z
+  .url({ protocol: /^https?$/ })
+  .refine((value) => {
+    const url = new URL(value);
+    return url.pathname === '/' && url.search === '' && url.hash === '' && url.username === '';
+  }, 'must be an origin such as https://dev.example.com, with no path')
+  .transform((value) => new URL(value).origin);
 /** Only the exact strings `true` and `false`, so a typo never silently means "off". */
 const booleanFlag = z.enum(['true', 'false']).transform((value) => value === 'true');
 
@@ -76,6 +90,11 @@ const baseSchema = z.object({
   CONTENT_BUCKET: z.string().min(1).optional(),
   WORKFLOW_API_ENABLED: booleanFlag.default(false),
   AUTH_MODE: z.enum(AUTH_MODES).default('none'),
+  // Where people reach the service; state-changing requests must come from this origin.
+  PUBLIC_BASE_URL: origin.optional(),
+  SESSION_IDLE_TIMEOUT_MINUTES: positiveInt.default(DEFAULT_SESSION_IDLE_MINUTES),
+  SESSION_MAX_AGE_HOURS: positiveInt.default(DEFAULT_SESSION_MAX_HOURS),
+  AUTH_CLEANUP_INTERVAL_MS: positiveInt.default(DEFAULT_AUTH_CLEANUP_INTERVAL_MS),
   // Off for now (owner's decision, ADR 0006): anyone with a gate's role may decide it.
   SEPARATION_OF_DUTIES: z.enum(SEPARATION_OF_DUTIES_MODES).default('off'),
   WORKER_ENABLED: booleanFlag.default(true),
@@ -122,6 +141,7 @@ function checkCombinations(env, ctx) {
         'dev-headers is allowed only when PLATFORM_ENV is local or test and NODE_ENV is not production',
     });
   }
+  checkSessionSettings(env, ctx);
   if (!env.DATABASE_SSL && DEPLOYED_PLATFORM_ENVS.includes(env.PLATFORM_ENV)) {
     ctx.addIssue({
       code: 'custom',
@@ -135,6 +155,31 @@ function checkCombinations(env, ctx) {
       code: 'custom',
       path: ['CONTENT_BUCKET'],
       message: 'is required when CONTENT_STORE is s3',
+    });
+  }
+}
+
+/**
+ * Session cookies are `Secure`, so a deployed service must be reached over HTTPS; and the idle
+ * timeout can't outlast the session itself.
+ * @param {z.infer<typeof baseSchema>} env Parsed environment.
+ * @param {z.core.$RefinementCtx} ctx Zod refinement context.
+ * @returns {void}
+ */
+function checkSessionSettings(env, ctx) {
+  const deployed = DEPLOYED_PLATFORM_ENVS.includes(env.PLATFORM_ENV);
+  if (deployed && env.PUBLIC_BASE_URL !== undefined && !env.PUBLIC_BASE_URL.startsWith('https:')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['PUBLIC_BASE_URL'],
+      message: 'must be https in a deployed environment',
+    });
+  }
+  if (env.SESSION_IDLE_TIMEOUT_MINUTES > env.SESSION_MAX_AGE_HOURS * MINUTES_PER_HOUR) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SESSION_IDLE_TIMEOUT_MINUTES'],
+      message: 'must not exceed SESSION_MAX_AGE_HOURS',
     });
   }
 }

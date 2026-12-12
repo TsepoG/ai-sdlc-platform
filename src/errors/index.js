@@ -5,10 +5,12 @@ export {
   AgentRunError,
   BlockingQuestionsError,
   ContentIntegrityError,
+  CrossSiteRequestError,
   FixedAppError,
   GateNotOpenError,
   InvalidPackageError,
   MigrationError,
+  NoAccessError,
   NotFoundError,
   ValidationError,
   InvalidTransitionError,
@@ -20,5 +22,6 @@ export {
   StageConfigError,
   StalePackageError,
   UnauthenticatedError,
+  UnsupportedMediaTypeError,
 } from './domain-errors.js';
 /** @typedef {import('./domain-errors.js').StageConfigIssue} StageConfigIssue */
