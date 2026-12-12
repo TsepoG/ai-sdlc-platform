@@ -1,11 +1,16 @@
 // @ts-check
 import js from '@eslint/js';
+import eslintReact from '@eslint-react/eslint-plugin';
 import vitest from '@vitest/eslint-plugin';
 import prettier from 'eslint-config-prettier/flat';
 import jsdoc from 'eslint-plugin-jsdoc';
+// Fork of eslint-plugin-jsx-a11y that supports ESLint 10; switch back once the original does.
+import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import n from 'eslint-plugin-n';
+import reactHooks from 'eslint-plugin-react-hooks';
 import sonarjs from 'eslint-plugin-sonarjs';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import globals from 'globals';
 
 /** AI vendor SDKs: only `src/ai-adapters/<vendor>/` may import these (CODING_PRINCIPLES.md §10). */
 const AI_VENDOR_SDK_PATTERNS = {
@@ -24,6 +29,39 @@ const AI_VENDOR_SDK_PATTERNS = {
     'AI vendor SDKs may only be imported under src/ai-adapters/<vendor>/. Use the src/ai contracts.',
 };
 
+/** Syntax neither the server nor the web app may use. */
+const RESTRICTED_SYNTAX = [
+  { selector: 'ExportDefaultDeclaration', message: 'Use named exports.' },
+  {
+    selector: 'ConditionalExpression > ConditionalExpression',
+    message: 'No nested ternaries.',
+  },
+];
+
+/** @type {import('eslint').Linter.RulesRecord} Rules shared by the server and the web app. */
+const SHARED_RULES = {
+  'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
+  'jsdoc/require-jsdoc': [
+    'error',
+    {
+      publicOnly: true,
+      require: {
+        FunctionDeclaration: true,
+        ClassDeclaration: true,
+        MethodDefinition: true,
+        ArrowFunctionExpression: true,
+        FunctionExpression: true,
+      },
+      contexts: ['ExportNamedDeclaration > VariableDeclaration'],
+    },
+  ],
+  'jsdoc/require-throws': 'error',
+  'jsdoc/require-returns': ['error', { publicOnly: true }],
+  'jsdoc/no-undefined-types': 'off', // tsc checks JSDoc types with full type information.
+  'prefer-const': 'error',
+  eqeqeq: ['error', 'always'],
+};
+
 const PROCESS_ENV_MESSAGE = 'Read environment variables only in src/config.';
 
 /** `import { env } from 'node:process'` would bypass n/no-process-env, so block it too. */
@@ -34,9 +72,10 @@ const PROCESS_ENV_IMPORTS = ['node:process', 'process'].map((name) => ({
 }));
 
 export default defineConfig([
-  globalIgnores(['node_modules/', 'coverage/', 'infra/cdk.out/']),
+  globalIgnores(['node_modules/', 'coverage/', 'infra/cdk.out/', 'web/dist/']),
   {
     files: ['**/*.js'],
+    ignores: ['web/**'],
     extends: [
       js.configs.recommended,
       n.configs['flat/recommended-module'],
@@ -50,33 +89,7 @@ export default defineConfig([
         'error',
         { paths: PROCESS_ENV_IMPORTS, patterns: [AI_VENDOR_SDK_PATTERNS] },
       ],
-      'no-restricted-syntax': [
-        'error',
-        { selector: 'ExportDefaultDeclaration', message: 'Use named exports.' },
-        {
-          selector: 'ConditionalExpression > ConditionalExpression',
-          message: 'No nested ternaries.',
-        },
-      ],
-      'jsdoc/require-jsdoc': [
-        'error',
-        {
-          publicOnly: true,
-          require: {
-            FunctionDeclaration: true,
-            ClassDeclaration: true,
-            MethodDefinition: true,
-            ArrowFunctionExpression: true,
-            FunctionExpression: true,
-          },
-          contexts: ['ExportNamedDeclaration > VariableDeclaration'],
-        },
-      ],
-      'jsdoc/require-throws': 'error',
-      'jsdoc/require-returns': ['error', { publicOnly: true }],
-      'jsdoc/no-undefined-types': 'off', // tsc checks JSDoc types with full type information.
-      'prefer-const': 'error',
-      eqeqeq: ['error', 'always'],
+      ...SHARED_RULES,
     },
   },
   {
@@ -101,8 +114,45 @@ export default defineConfig([
     extends: [vitest.configs.recommended],
   },
   {
+    // The web app runs in the browser: React, hooks and accessibility rules, no Node rules.
+    files: ['web/**/*.{js,jsx}'],
+    extends: [
+      js.configs.recommended,
+      jsdoc.configs['flat/recommended-typescript-flavor-error'],
+      sonarjs.configs.recommended,
+      eslintReact.configs.recommended,
+      reactHooks.configs.flat['recommended-latest'],
+      jsxA11y.configs.recommended,
+    ],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      ...SHARED_RULES,
+      // The CSP forbids inline styles (no 'unsafe-inline'), so style attributes would not apply.
+      'no-restricted-syntax': [
+        'error',
+        ...RESTRICTED_SYNTAX,
+        {
+          selector: 'JSXAttribute[name.name="style"]',
+          message: 'Use a CSS class: the CSP blocks inline styles.',
+        },
+        {
+          selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+          message: 'Never render raw HTML.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['web/test/**/*.{js,jsx}'],
+    extends: [vitest.configs.recommended],
+  },
+  {
     // Tool configs must default-export their configuration.
-    files: ['eslint.config.js', 'vitest.config.js'],
+    files: ['eslint.config.js', 'vitest.config.js', 'web/vite.config.js'],
     rules: { 'no-restricted-syntax': 'off' },
   },
   prettier,

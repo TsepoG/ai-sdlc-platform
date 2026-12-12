@@ -40,6 +40,7 @@ const DEFAULT_POOL_MAX = 10;
 /** Stage configuration directory, relative to the working directory (the repo root or /app). */
 const DEFAULT_STAGES_DIR = 'config/stages';
 const DEFAULT_PERMISSIONS_FILE = 'config/permissions.yaml';
+const DEFAULT_WEB_DIST_DIR = 'web/dist';
 const DEFAULT_CONTENT_DIR = 'data/content';
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 const DEFAULT_BACKOFF_BASE_MS = 5000;
@@ -98,6 +99,7 @@ const baseSchema = z.object({
   PLATFORM_ENV: z.enum(PLATFORM_ENVS),
   STAGES_DIR: z.string().min(1).default(DEFAULT_STAGES_DIR),
   PERMISSIONS_FILE: z.string().min(1).default(DEFAULT_PERMISSIONS_FILE),
+  WEB_DIST_DIR: z.string().min(1).default(DEFAULT_WEB_DIST_DIR),
   DATABASE_HOST: z.string().min(1),
   DATABASE_PORT: port.default(DEFAULT_DATABASE_PORT),
   DATABASE_NAME: z.string().min(1),

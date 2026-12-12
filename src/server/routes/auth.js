@@ -84,7 +84,8 @@ function profileOf({ actor, roles, user }) {
 }
 
 /**
- * Register `GET /me`, `POST /auth/logout` and (local and test only) `POST /auth/dev-sign-in`.
+ * Register `GET /me`, `GET /auth/methods`, `POST /auth/logout` and (local and test only)
+ * `POST /auth/dev-sign-in`.
  * @param {import('fastify').FastifyInstance} app Fastify instance.
  * @param {AuthRoutesOptions} options Options.
  * @returns {Promise<void>} Resolves when registered.
@@ -92,6 +93,12 @@ function profileOf({ actor, roles, user }) {
 export async function authRoutes(app, { auth, identify, authMode, providerLogoutUrl }) {
   // A signed-in caller with no role still gets their profile, so the app can say "no access".
   app.get('/me', async (request) => profileOf(await identify(request)));
+
+  // How the web app should offer sign-in: through the provider, or the local dev form.
+  app.get('/auth/methods', { config: { rateLimit: AUTH_RATE_LIMIT } }, async () => ({
+    provider: authMode === 'oidc',
+    devSignIn: authMode === 'dev-headers',
+  }));
 
   app.post('/auth/logout', { config: { rateLimit: AUTH_RATE_LIMIT } }, async (request, reply) => {
     await endSession(request, reply, auth);

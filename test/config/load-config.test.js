@@ -50,6 +50,7 @@ describe('loadConfig', () => {
       platformEnv: 'local',
       stagesDir: 'config/stages',
       permissionsFile: 'config/permissions.yaml',
+      webDistDir: 'web/dist',
       database: {
         host: 'db.internal',
         port: 5433,

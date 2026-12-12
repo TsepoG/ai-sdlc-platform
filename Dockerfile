@@ -3,13 +3,21 @@
 # The base image is pinned to the multi-arch index digest of node:24-slim so builds are
 # reproducible; the tag is kept for readability. To refresh (e.g. for Node or Debian fixes):
 #   docker buildx imagetools inspect node:24-slim
-# copy the top-level "Digest:" (the index, not a per-platform manifest), update BOTH FROM
+# copy the top-level "Digest:" (the index, not a per-platform manifest), update ALL FROM
 # lines below, then rebuild and check GET /health.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Production dependencies only; --ignore-scripts because nothing here needs install scripts.
 RUN npm ci --omit=dev --ignore-scripts
+
+# The web app (web/) is built here with the dev dependencies; only its static files reach the image.
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS web
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY web ./web
+RUN npm run build:web
 
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
 WORKDIR /app
@@ -28,6 +36,8 @@ COPY --chown=node:node config ./config
 # Applied at startup, before the server listens.
 COPY --chown=node:node migrations ./migrations
 COPY --chown=node:node certs ./certs
+# The built web app, served under /app/ (WEB_DIST_DIR defaults to web/dist).
+COPY --from=web --chown=node:node /app/web/dist ./web/dist
 USER node
 EXPOSE 8080
 # The slim image has no curl, so probe with Node's built-in fetch.

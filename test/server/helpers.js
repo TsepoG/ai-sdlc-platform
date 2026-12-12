@@ -15,6 +15,7 @@ export const testConfig = {
   platformEnv: 'local',
   stagesDir: REAL_STAGES_DIR,
   permissionsFile: join(import.meta.dirname, '../../config/permissions.yaml'),
+  webDistDir: join(import.meta.dirname, 'no-web-app'),
   database: {
     host: 'localhost',
     port: 5432,
@@ -81,6 +82,7 @@ export function captureLogger() {
  * @param {import('../../src/initiatives/index.js').WorkflowService} [options.workflow] Workflow service.
  * @param {import('../../src/auth/index.js').AuthService} [options.auth] Sign-in service.
  * @param {import('../../src/auth/index.js').OidcClient} [options.oidc] OpenID Connect client.
+ * @param {string} [options.webRoot] Built web app to serve under /app/.
  * @returns {{ app: import('../../src/server/index.js').AppServer, lines: () => Record<string, unknown>[] }}
  *   The app and a reader for what it logged.
  */
@@ -91,6 +93,7 @@ export function buildTestServer({
   workflow,
   auth,
   oidc,
+  webRoot,
 } = {}) {
   const { logger, lines } = captureLogger();
   const app = buildServer({
@@ -101,6 +104,7 @@ export function buildTestServer({
     workflow,
     auth,
     oidc,
+    webRoot,
   });
   return { app, lines };
 }

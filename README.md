@@ -57,6 +57,7 @@ npm run verify
 | `APP_VERSION`                                                                                 | any non-empty string                             | none                                                            | reported by `/health`; CI sets the commit SHA                                                                                                                                                                      |
 | `PLATFORM_ENV`                                                                                | `local`, `test`, `platform-dev`, `platform-prod` | none                                                            | required                                                                                                                                                                                                           |
 | `STAGES_DIR`                                                                                  | a directory path                                 | `config/stages`                                                 | relative to the working directory; read at startup                                                                                                                                                                 |
+| `WEB_DIST_DIR`                                                                                | a directory path                                 | `web/dist`                                                      | the built web app, served under `/app/` when it holds `index.html`; otherwise a warning and no `/app/`                                                                                                             |
 | `PERMISSIONS_FILE`                                                                            | a file path                                      | `config/permissions.yaml`                                       | the permission matrix; relative to the working directory; read and checked at startup                                                                                                                              |
 | `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`                        | strings                                          | none                                                            | required; in AWS, ECS fills them from the database secret's fields                                                                                                                                                 |
 | `DATABASE_PORT`                                                                               | 1-65535                                          | `5432`                                                          |                                                                                                                                                                                                                    |
@@ -230,20 +231,34 @@ Each run records its exact tokens and cost in `agent_runs`. These are estimates;
 
 RDS requires TLS, and the service verifies the server certificate (`rejectUnauthorized` stays on). The image ships `certs/rds-global-bundle.pem`, the public RDS CA bundle, and sets `NODE_EXTRA_CA_CERTS` to it. To refresh it (for example when AWS rotates CAs), download `https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`, replace `certs/rds-global-bundle.pem`, check it parses (`openssl crl2pkcs7 -nocrl -certfile certs/rds-global-bundle.pem | openssl pkcs7 -print_certs -noout | grep -c subject=`) and open a PR.
 
+## Web app
+
+The web app lives in `web/` ([ADR 0008](docs/decisions/0008-web-app-served-by-the-api.md)): React with Vite, JavaScript with JSDoc checked by `tsc` (`web/tsconfig.json`), linted with the React, hooks and accessibility plugins, and tested with Vitest and Testing Library in jsdom (`web/test/`). It is built into `web/dist` and served by the API from the same origin under `/app/`; `/` redirects there, keeping the query. Only paths under `/app/` without a file extension fall back to `index.html`; API routes, `/auth/*` and `/health` never do. Hashed assets are cached for a year, `index.html` is revalidated every time. The Content Security Policy forbids inline script and style, so components use CSS classes, never `style` attributes (lint-enforced), and never render raw HTML.
+
+Run it locally:
+
+```bash
+npm run build:web
+AUTH_MODE=dev-headers WORKFLOW_API_ENABLED=true npm start   # then open http://localhost:8080/
+```
+
+With `AUTH_MODE=dev-headers` the sign-in screen offers the dev sign-in form (any user, any roles); with `AUTH_MODE=oidc` it sends you to the provider. `GET /auth/methods` tells the app which. Screens so far: sign-in (with the `signInError` message), no access, inbox, Initiatives list, new request, and a first Initiative page.
+
 ## Scripts
 
-| Script                  | What it does                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `npm run verify`        | `format:check`, `lint`, `typecheck`, `test:coverage` (run this before every commit)                    |
-| `npm run lint`          | ESLint, zero warnings allowed                                                                          |
-| `npm run format`        | Prettier, write                                                                                        |
-| `npm run format:check`  | Prettier, check only                                                                                   |
-| `npm run typecheck`     | `tsc --noEmit` over the JSDoc types (`checkJs`, `strict`)                                              |
-| `npm test`              | Vitest, excluding tests tagged `live` (needs `TEST_DATABASE_URL`)                                      |
-| `npm run test:coverage` | Vitest with coverage; fails below 90% for lines, branches, functions, statements                       |
-| `npm run test:live`     | Only tests tagged `live`: one real Anthropic call; needs `ANTHROPIC_API_KEY` (owner only, never in CI) |
-| `npm run audit`         | `npm audit --audit-level=high`                                                                         |
-| `npm start`             | Run the API locally                                                                                    |
+| Script                  | What it does                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `npm run verify`        | `format:check`, `lint`, `typecheck`, `test:coverage` (run this before every commit)                                    |
+| `npm run lint`          | ESLint, zero warnings allowed                                                                                          |
+| `npm run format`        | Prettier, write                                                                                                        |
+| `npm run format:check`  | Prettier, check only                                                                                                   |
+| `npm run typecheck`     | `tsc --noEmit` over the JSDoc types (`checkJs`, `strict`), for the server and for `web/`                               |
+| `npm run build:web`     | Build the web app into `web/dist` (Vite); the server serves it under `/app/`                                           |
+| `npm test`              | Vitest, excluding tests tagged `live` (needs `TEST_DATABASE_URL`)                                                      |
+| `npm run test:coverage` | Vitest with coverage; fails below 90% for lines, branches, functions, statements, overall and for `web/src` on its own |
+| `npm run test:live`     | Only tests tagged `live`: one real Anthropic call; needs `ANTHROPIC_API_KEY` (owner only, never in CI)                 |
+| `npm run audit`         | `npm audit --audit-level=high`                                                                                         |
+| `npm start`             | Run the API locally                                                                                                    |
 
 CDK commands run from `infra/`: `cd infra && npx cdk synth`. Synth needs no AWS credentials.
 
@@ -265,6 +280,9 @@ src/
   jobs/      outbox job worker
   agents/    agent runtime (tool allow-list, data guard, job handler) and the Brief agent
   ai-adapters/  vendor adapters; anthropic/ is the only place @anthropic-ai/sdk is imported
+web/
+  src/       the web app (React); built to web/dist and served under /app/
+  test/      its tests (jsdom)
 config/
   stages/    01-brief.yaml … 07-test.yaml
   permissions.yaml  who may do what in the workflow
@@ -301,7 +319,7 @@ docker run --rm --network host -e PLATFORM_ENV=local \
 curl localhost:8080/ready
 ```
 
-The image is multi-stage on `node:24-slim`, installs production dependencies only, runs as the non-root `node` user and listens on `8080`. It includes `config/`, `migrations/` and the RDS CA bundle. `PLATFORM_ENV` and the database variables have no defaults in the image, so the container refuses to start without them.
+The image is multi-stage on `node:24-slim`, installs production dependencies only (the web app is built in a separate stage, and only `web/dist` is copied in), runs as the non-root `node` user and listens on `8080`. It includes `config/`, `migrations/`, the built web app and the RDS CA bundle. `PLATFORM_ENV` and the database variables have no defaults in the image, so the container refuses to start without them.
 
 The base image is pinned by digest (`node:24-slim@sha256:…`) so every build uses the same base and it never changes silently. The pin is the multi-arch index digest, so it works on amd64 and arm64. To pick up Node or Debian fixes, refresh it:
 

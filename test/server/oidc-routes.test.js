@@ -175,6 +175,12 @@ describe.each(/** @type {const} */ (['cognito', 'other']))(
       await env.app.close();
     });
 
+    it('tells the web app to sign in through the provider', async () => {
+      const response = await env.app.inject({ method: 'GET', url: '/auth/methods' });
+
+      expect(response.json()).toEqual({ provider: true, devSignIn: false });
+    });
+
     it('sends the browser to the provider with PKCE (S256), state, nonce and the scopes', async () => {
       const { location, response } = await login(env.app);
 

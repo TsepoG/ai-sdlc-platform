@@ -12,12 +12,13 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "test": "vitest run --tags-filter=\"!live\"",
     "test:coverage": "vitest run --coverage --tags-filter=\"!live\"",
     "test:live": "vitest run --tags-filter=live --passWithNoTests",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage",
-    "audit": "npm audit --audit-level=high"
+    "audit": "npm audit --audit-level=high",
+    "build:web": "vite build --config web/vite.config.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -25,6 +26,7 @@
     "@fastify/cookie": "^11.1.5",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
     "diff": "^9.0.0",
     "fastify": "^5.12.7",
     "openid-client": "^6.9.1",
@@ -34,9 +36,16 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint-react/eslint-plugin": "^5.30.9",
     "@eslint/js": "^10.0.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.0.5",
     "@vitest/eslint-plugin": "^1.6.27",
     "aws-cdk": "^2.1145.0",
@@ -45,11 +54,20 @@
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-jsdoc": "^65.3.11",
+    "eslint-plugin-jsx-a11y-x": "0.2.1",
     "eslint-plugin-n": "^18.4.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-sonarjs": "^4.2.2",
+    "globals": "^17.15.0",
     "jose": "^6.3.1",
+    "jsdom": "^31.2.0",
     "prettier": "^3.9.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.5.4",
     "typescript": "~6.0.3",
+    "vite": "^8.4.2",
     "vitest": "^5.0.5"
   }
 }
