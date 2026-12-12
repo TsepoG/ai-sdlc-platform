@@ -3,6 +3,8 @@
   "context": {
     "platformEnv": "platform-dev",
     "imageTag": "synth-placeholder",
-    "githubSubjectPrefix": "repo:TsepoG@66557542/ai-sdlc-platform@1423470779"
+    "githubSubjectPrefix": "repo:TsepoG@66557542/ai-sdlc-platform@1423470779",
+    "domainName": "aisoftwaredevelopmentlifecycle.com",
+    "hostedZoneId": "Z018185217PYTWFKRKIN1"
   }
 }

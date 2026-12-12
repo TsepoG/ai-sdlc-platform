@@ -47,6 +47,23 @@ describe('createApp', () => {
     ).not.toThrow();
   });
 
+  it('serves HTTPS on the configured domain', () => {
+    const { stacks } = createApp(
+      new App({ context: { domainName: 'example.com', hostedZoneId: 'Z0123456789ABCDEFGHIJ' } }),
+    );
+    const platform = /** @type {import('aws-cdk-lib').Stack} */ (
+      stacks.find((stack) => stack.node.id === 'ai-sdlc-platform-platform-dev')
+    );
+
+    expect(() =>
+      Template.fromStack(platform).hasOutput('ServiceUrl', { Value: 'https://dev.example.com' }),
+    ).not.toThrow();
+  });
+
+  it('refuses to synthesise for a deploy without a domain', () => {
+    expect(() => stackNames({ requireDomain: 'true' })).toThrow(/must be set in infra\/cdk.json/);
+  });
+
   it('trusts the immutable subject prefix of this repo by default', () => {
     const { stacks } = createApp(new App());
     const oidcStack = stacks.find((stack) => stack.node.id === 'ai-sdlc-platform-github-oidc');
