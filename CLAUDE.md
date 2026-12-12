@@ -35,8 +35,8 @@ stop and ask rather than choosing.
 
 ## Current state
 
-- **Phase:** 04 — sign-in and web app, in review as stacked PRs #21–#31
-  (`docs/phases/04-sign-in-and-web-app.md`). Phase 05 is next.
+- **Phase:** 05 — timeline, Teams and hardening is next (see
+  `docs/phases/ROADMAP.md`); its phase file isn't written yet.
 - **MVP target:** core platform + basic Brief agent, signed off around
   12 February 2027.
 - **Phase 00 is done.** The pipeline deployed platform dev successfully.
@@ -56,13 +56,24 @@ stop and ask rather than choosing.
   passed); external models stay off there. Owner follow-ups: run
   `npm run test:live` once with a real key and check token use per Brief, and
   put the key in `ai-sdlc-platform/platform-dev/anthropic-api-key`.
+- **Phase 04 is done** (stacked PRs #21–#31, merged 12 Dec 2026; follow-up
+  #32 smoke-test fix): HTTPS on `dev.<domain>`, the Cognito identity stack
+  (TOTP MFA required), server-side sessions with CSRF checks and security
+  headers, OIDC sign-in, roles from groups, the permission matrix
+  (`config/permissions.yaml`) on every workflow call, read routes, and the web
+  app under `/app/` for the Brief loop. Deployed to dev on 12 Dec 2026 with
+  sign-in and the workflow API on; the smoke test passed. Owner follow-ups:
+  create your Cognito user, add it to the five groups, set up TOTP, and walk
+  the Brief loop in the browser (README steps 9–10).
 - **Platform dev is running** (`PLATFORM_DEPLOY_ENABLED=true`): merges to
   `main` deploy it, and the deploy smoke test checks `/health`, `/ready`,
-  `/stages`, that workflow routes return 401 without a session, that
-  `/auth/login` redirects to Cognito, and that `/app/` serves the web app.
-  From Phase 04, dev runs `AUTH_MODE=oidc` with the workflow API on. RDS
-  adds roughly $15–30/month. To pause it again, set `PLATFORM_DEPLOY_ENABLED=false` and
-  destroy the platform stack (the database is destroyed with it in dev).
+  `/stages`, that a same-origin workflow call without a session returns 401
+  and one without `Origin` returns 403 (CSRF), that `/auth/login` redirects
+  to Cognito, that `/app/` serves the web app, and that HTTP redirects to
+  HTTPS. Dev runs `AUTH_MODE=oidc` with the workflow API on. RDS adds roughly
+  $15–30/month. To pause it again, set `PLATFORM_DEPLOY_ENABLED=false` and
+  destroy the platform stack (the database is destroyed with it in dev; the
+  identity stack and its users stay).
 - **Settled:**
   - API framework: Fastify (ADR 0002, accepted).
   - Stage configuration as YAML files in the repo (ADR 0003, accepted).
