@@ -23,7 +23,7 @@ export const SESSION_COOKIE = '__Host-session';
 /**
  * Create the function that works out who is calling: a session cookie first, then (local and
  * test only) the dev headers.
- * @param {{ auth: import('../auth/index.js').AuthService | undefined, authMode: 'none' | 'dev-headers' }} deps
+ * @param {{ auth: import('../auth/index.js').AuthService | undefined, authMode: import('../config/index.js').AuthMode }} deps
  *   Sign-in service (absent when the app has no database) and auth mode.
  * @returns {Identify} The resolver.
  */

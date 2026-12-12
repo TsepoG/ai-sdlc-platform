@@ -1,5 +1,6 @@
 // @ts-check
 import { z } from 'zod';
+import { DEFAULT_ROLE_GROUP_MAP } from '../auth/roles.js';
 import { SEPARATION_OF_DUTIES_MODES } from '../workflow/decision-rights.js';
 
 /** Allowed NODE_ENV values. */
@@ -27,8 +28,11 @@ export const LOG_LEVELS = /** @type {const} */ ([
 ]);
 /** Where artifact content is stored. */
 export const CONTENT_STORE_TYPES = /** @type {const} */ (['local', 's3']);
-/** How API callers are identified: no identity yet, or a dev-only header pair. */
-export const AUTH_MODES = /** @type {const} */ (['none', 'dev-headers']);
+/**
+ * How API callers are identified: nobody, a dev-only header pair (with the dev sign-in), or
+ * sign-in through an OpenID Connect provider (ADR 0007).
+ */
+export const AUTH_MODES = /** @type {const} */ (['none', 'dev-headers', 'oidc']);
 
 const DEFAULT_PORT = 8080;
 const DEFAULT_DATABASE_PORT = 5432;
@@ -68,6 +72,20 @@ const origin = z
     return url.pathname === '/' && url.search === '' && url.hash === '' && url.username === '';
   }, 'must be an origin such as https://dev.example.com, with no path')
   .transform((value) => new URL(value).origin);
+const ROLE_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const MAX_GROUP_NAME = 255;
+/** Group name → platform role, as a JSON object, e.g. `{"Product Owners":"product-owner"}`. */
+const roleGroupMap = z
+  .string()
+  .transform((value, ctx) => {
+    try {
+      return JSON.parse(value);
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'must be a JSON object of group name to role' });
+      return z.NEVER;
+    }
+  })
+  .pipe(z.record(z.string().min(1).max(MAX_GROUP_NAME), z.string().regex(ROLE_NAME)));
 /** Only the exact strings `true` and `false`, so a typo never silently means "off". */
 const booleanFlag = z.enum(['true', 'false']).transform((value) => value === 'true');
 
@@ -95,6 +113,15 @@ const baseSchema = z.object({
   SESSION_IDLE_TIMEOUT_MINUTES: positiveInt.default(DEFAULT_SESSION_IDLE_MINUTES),
   SESSION_MAX_AGE_HOURS: positiveInt.default(DEFAULT_SESSION_MAX_HOURS),
   AUTH_CLEANUP_INTERVAL_MS: positiveInt.default(DEFAULT_AUTH_CLEANUP_INTERVAL_MS),
+  // Load balancers in front of the service; the rate limit keys on the address they report.
+  TRUST_PROXY_HOPS: nonNegativeInt.default(0),
+  OIDC_ISSUER: z.url({ protocol: /^https$/ }).optional(),
+  OIDC_CLIENT_ID: z.string().min(1).optional(),
+  OIDC_CLIENT_SECRET: z.string().min(1).optional(),
+  OIDC_GROUPS_CLAIM: z.string().min(1).default('cognito:groups'),
+  ROLE_GROUP_MAP: roleGroupMap.default(DEFAULT_ROLE_GROUP_MAP),
+  // A full sign-out URL, for providers without a standard end_session_endpoint (Cognito).
+  OIDC_LOGOUT_URL: z.url({ protocol: /^https$/ }).optional(),
   // Off for now (owner's decision, ADR 0006): anyone with a gate's role may decide it.
   SEPARATION_OF_DUTIES: z.enum(SEPARATION_OF_DUTIES_MODES).default('off'),
   WORKER_ENABLED: booleanFlag.default(true),
@@ -126,13 +153,14 @@ function checkCombinations(env, ctx) {
   const undeployed =
     /** @type {readonly string[]} */ (UNDEPLOYED_PLATFORM_ENVS).includes(env.PLATFORM_ENV) &&
     env.NODE_ENV !== 'production';
-  if (env.WORKFLOW_API_ENABLED && !undeployed) {
+  if (env.WORKFLOW_API_ENABLED && !undeployed && env.AUTH_MODE !== 'oidc') {
     ctx.addIssue({
       code: 'custom',
       path: ['WORKFLOW_API_ENABLED'],
-      message: 'can be true only when PLATFORM_ENV is local or test and NODE_ENV is not production',
+      message: 'can be true in a deployed environment only with AUTH_MODE=oidc',
     });
   }
+  checkOidcSettings(env, ctx);
   if (env.AUTH_MODE === 'dev-headers' && !undeployed) {
     ctx.addIssue({
       code: 'custom',
@@ -156,6 +184,31 @@ function checkCombinations(env, ctx) {
       path: ['CONTENT_BUCKET'],
       message: 'is required when CONTENT_STORE is s3',
     });
+  }
+}
+
+/** Settings sign-in through an OpenID Connect provider can't run without. */
+const OIDC_REQUIRED = /** @type {const} */ ([
+  'OIDC_ISSUER',
+  'OIDC_CLIENT_ID',
+  'OIDC_CLIENT_SECRET',
+  'PUBLIC_BASE_URL',
+]);
+
+/**
+ * With `AUTH_MODE=oidc`, the provider, the client and the platform's own URL are required.
+ * @param {z.infer<typeof baseSchema>} env Parsed environment.
+ * @param {z.core.$RefinementCtx} ctx Zod refinement context.
+ * @returns {void}
+ */
+function checkOidcSettings(env, ctx) {
+  if (env.AUTH_MODE !== 'oidc') {
+    return;
+  }
+  for (const name of OIDC_REQUIRED) {
+    if (env[name] === undefined) {
+      ctx.addIssue({ code: 'custom', path: [name], message: 'is required when AUTH_MODE is oidc' });
+    }
   }
 }
 

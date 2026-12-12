@@ -124,6 +124,31 @@ describe('createApp', () => {
     expect(status).toBe('done');
   });
 
+  it('starts with OIDC sign-in without contacting the provider until someone signs in', async () => {
+    app = await create({
+      config: {
+        ...testConfig,
+        authMode: 'oidc',
+        auth: {
+          ...testConfig.auth,
+          publicBaseUrl: 'https://dev.example.com',
+          oidc: {
+            issuer: 'https://idp.invalid',
+            clientId: 'client',
+            clientSecret: 'secret-placeholder',
+            groupsClaim: 'groups',
+            roleGroupMap: {},
+            logoutUrl: undefined,
+          },
+        },
+      },
+    });
+
+    const me = await app.inject({ method: 'GET', url: '/me' });
+
+    expect(me.statusCode).toBe(401);
+  });
+
   it('registers the workflow routes only when enabled', async () => {
     app = await create({
       config: { ...testConfig, workflowApiEnabled: true, authMode: 'dev-headers' },

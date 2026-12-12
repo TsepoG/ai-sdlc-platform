@@ -32,6 +32,8 @@ const MS_PER_HOUR = 3_600_000;
  * @property {number} leaseMs How long a claimed job may run before another worker may reclaim it.
  */
 
+/** @typedef {'none' | 'dev-headers' | 'oidc'} AuthMode How API callers are identified. */
+
 /**
  * @typedef {object} AuthConfig
  * @property {string} publicBaseUrl Origin people reach the service at (state-changing requests
@@ -39,6 +41,18 @@ const MS_PER_HOUR = 3_600_000;
  * @property {number} sessionIdleMs A session unused for this long ends.
  * @property {number} sessionMaxMs A session ends this long after sign-in.
  * @property {number} cleanupIntervalMs Time between clean-ups of expired sessions.
+ * @property {number} trustProxyHops Proxies in front of the service (the ALB in AWS).
+ * @property {OidcConfig | undefined} oidc OpenID Connect provider settings (`AUTH_MODE=oidc`).
+ */
+
+/**
+ * @typedef {object} OidcConfig
+ * @property {string} issuer Provider issuer URL.
+ * @property {string} clientId App client ID.
+ * @property {string} clientSecret App client secret; never log it.
+ * @property {string} groupsClaim ID token claim that lists the person's groups.
+ * @property {Readonly<Record<string, string>>} roleGroupMap Group name → platform role.
+ * @property {string | undefined} logoutUrl Full provider sign-out URL, when it has no standard one.
  */
 
 /**
@@ -64,13 +78,33 @@ const MS_PER_HOUR = 3_600_000;
  * @property {DatabaseConfig} database PostgreSQL connection settings.
  * @property {ContentConfig} content Artifact content store settings.
  * @property {boolean} workflowApiEnabled Whether the workflow routes are registered (local/test only).
- * @property {'none' | 'dev-headers'} authMode How callers are identified (dev headers local/test only).
+ * @property {AuthMode} authMode How callers are identified (dev headers local/test only; oidc
+ *   through the configured provider).
  * @property {AuthConfig} auth Sign-in and session settings.
  * @property {import('../workflow/index.js').SeparationOfDutiesMode} separationOfDuties Who may not
  *   decide a gate besides people without its role: nobody, its editors, or its editors and submitter.
  * @property {WorkerConfig} worker Background job worker settings.
  * @property {AiConfig} ai Model provider settings.
  */
+
+/**
+ * The provider settings, when sign-in goes through one (the schema has checked they are all set).
+ * @param {import('zod').infer<typeof envSchema>} env Parsed environment.
+ * @returns {Readonly<OidcConfig> | undefined} Provider settings.
+ */
+function oidcConfig(env) {
+  if (env.AUTH_MODE !== 'oidc') {
+    return undefined;
+  }
+  return Object.freeze({
+    issuer: /** @type {string} */ (env.OIDC_ISSUER),
+    clientId: /** @type {string} */ (env.OIDC_CLIENT_ID),
+    clientSecret: /** @type {string} */ (env.OIDC_CLIENT_SECRET),
+    groupsClaim: env.OIDC_GROUPS_CLAIM,
+    roleGroupMap: Object.freeze({ ...env.ROLE_GROUP_MAP }),
+    logoutUrl: env.OIDC_LOGOUT_URL,
+  });
+}
 
 /**
  * Validate the environment and return typed, frozen configuration. This is the only code
@@ -118,6 +152,8 @@ export function loadConfig(source = process.env) {
       sessionIdleMs: env.SESSION_IDLE_TIMEOUT_MINUTES * MS_PER_MINUTE,
       sessionMaxMs: env.SESSION_MAX_AGE_HOURS * MS_PER_HOUR,
       cleanupIntervalMs: env.AUTH_CLEANUP_INTERVAL_MS,
+      trustProxyHops: env.TRUST_PROXY_HOPS,
+      oidc: oidcConfig(env),
     }),
     separationOfDuties: env.SEPARATION_OF_DUTIES,
     worker: Object.freeze({

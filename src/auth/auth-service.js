@@ -1,11 +1,16 @@
 // @ts-check
 import { appendAuditEvent } from '../audit/index.js';
 import { withTransaction } from '../db/index.js';
+import { saveAuthRequest, takeAuthRequest } from './auth-requests.js';
 import { createSession, deleteExpired, deleteSession, findSession } from './session-store.js';
 import { upsertUser } from './users.js';
 
 /** @import { Session, SessionLifetimes, SessionUser } from './session-store.js' */
 /** @import { UserProfile } from './users.js' */
+/** @import { AuthRequest } from './auth-requests.js' */
+
+/** How long someone has to finish signing in at the provider. */
+export const AUTH_REQUEST_TTL_MS = 600_000;
 
 /**
  * @typedef {object} AuthService
@@ -17,6 +22,10 @@ import { upsertUser } from './users.js';
  *   End a session (audited as `user.signed_out` when one existed).
  * @property {() => Promise<{ sessions: number, authRequests: number }>} deleteExpired
  *   Delete expired sessions and unfinished sign-ins.
+ * @property {(request: AuthRequest) => Promise<string>} saveAuthRequest
+ *   Remember a sign-in sent to the provider; returns the token for its cookie.
+ * @property {(token: string) => Promise<AuthRequest | undefined>} takeAuthRequest
+ *   Take (and delete) a pending sign-in, unless it has expired.
  */
 
 /**
@@ -45,6 +54,9 @@ export function createAuthService({ pool, lifetimes, now = () => new Date() }) {
         }
       }),
     deleteExpired: () => deleteExpired(pool, { lifetimes, now: now() }),
+    saveAuthRequest: (request) =>
+      saveAuthRequest(pool, request, { now: now(), ttlMs: AUTH_REQUEST_TTL_MS }),
+    takeAuthRequest: (token) => takeAuthRequest(pool, token, now()),
   };
 }
 
