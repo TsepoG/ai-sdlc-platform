@@ -1,10 +1,12 @@
 // @ts-check
+import { fastifyRateLimit as rateLimit } from '@fastify/rate-limit';
 import { fastify, LogController } from 'fastify';
 import { errorHandler, notFoundHandler } from './error-handler.js';
 import { generateRequestId, REQUEST_ID_HEADER, REQUEST_ID_LOG_LABEL } from './request-id.js';
 import { ConfigError } from '../errors/index.js';
 import { createIdentify } from './identity.js';
 import { authRoutes } from './routes/auth.js';
+import { oidcRoutes } from './routes/oidc.js';
 import { registerSecurity } from './security.js';
 import { healthRoutes } from './routes/health.js';
 import { readyRoutes } from './routes/ready.js';
@@ -21,6 +23,40 @@ import { workflowRoutes } from './routes/workflow.js';
  */
 
 /**
+ * Register the sign-in routes: `/me`, sign-out and dev sign-in when there is a sign-in service,
+ * and the provider's login and callback with `AUTH_MODE=oidc`.
+ * @param {AppServer} app Fastify instance.
+ * @param {{ config: import('../config/index.js').Config, auth: import('../auth/index.js').AuthService | undefined, oidc: import('../auth/index.js').OidcClient | undefined, identify: import('./identity.js').Identify }} deps
+ *   Configuration, sign-in service, OIDC client and caller resolver.
+ * @returns {void}
+ * @throws {ConfigError} When OIDC sign-in is configured without a sign-in service and client.
+ */
+function registerAuthRoutes(app, { config, auth, oidc, identify }) {
+  const provider = config.auth.oidc;
+  if (provider !== undefined && (auth === undefined || oidc === undefined)) {
+    throw new ConfigError('AUTH_MODE is oidc but no sign-in service or OIDC client was provided');
+  }
+  if (auth === undefined) {
+    return;
+  }
+  app.register(rateLimit, { global: false });
+  app.register(authRoutes, {
+    auth,
+    identify,
+    authMode: config.authMode,
+    providerLogoutUrl: oidc?.logoutUrl,
+  });
+  if (provider !== undefined && oidc !== undefined) {
+    app.register(oidcRoutes, {
+      auth,
+      oidc,
+      publicBaseUrl: config.auth.publicBaseUrl,
+      mapping: { groupsClaim: provider.groupsClaim, roleGroupMap: provider.roleGroupMap },
+    });
+  }
+}
+
+/**
  * Build the Fastify app. Does not listen; the caller decides how to serve it.
  * @param {object} deps Dependencies.
  * @param {import('../config/index.js').Config} deps.config Validated configuration.
@@ -31,14 +67,19 @@ import { workflowRoutes } from './routes/workflow.js';
  *   routes are registered only when config enables the workflow API.
  * @param {import('../auth/index.js').AuthService} [deps.auth] Sign-in service; without it (no
  *   database) there are no sessions and no auth routes.
+ * @param {import('../auth/index.js').OidcClient} [deps.oidc] OpenID Connect client; required
+ *   with `AUTH_MODE=oidc`.
  * @returns {AppServer} Configured Fastify instance.
- * @throws {ConfigError} When the workflow API is enabled without a workflow service.
+ * @throws {ConfigError} When the workflow API is enabled without a workflow service, or OIDC
+ *   sign-in without a sign-in service and client.
  */
-export function buildServer({ config, logger, stages, readiness, workflow, auth }) {
+export function buildServer({ config, logger, stages, readiness, workflow, auth, oidc }) {
   const app = fastify({
     loggerInstance: logger,
     genReqId: generateRequestId,
     logController: new LogController({ requestIdLogLabel: REQUEST_ID_LOG_LABEL }),
+    // Behind the ALB, the client address is the one it reports (the rate limit keys on it).
+    trustProxy: (_address, hop) => hop < config.auth.trustProxyHops,
   });
   app.addHook('onRequest', async (request, reply) => {
     reply.header(REQUEST_ID_HEADER, request.id);
@@ -51,9 +92,7 @@ export function buildServer({ config, logger, stages, readiness, workflow, auth 
     allowNonBrowser: config.authMode === 'dev-headers',
   });
   const identify = createIdentify({ auth, authMode: config.authMode });
-  if (auth !== undefined) {
-    app.register(authRoutes, { auth, identify, authMode: config.authMode });
-  }
+  registerAuthRoutes(app, { config, auth, oidc, identify });
   app.register(healthRoutes, { version: config.appVersion });
   app.register(stagesRoutes, { stages });
   app.register(readyRoutes, { readiness });

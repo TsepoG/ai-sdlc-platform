@@ -3,6 +3,7 @@ import {
   AUTH_CLEANUP_JOB_TYPE,
   createAuthCleanupHandler,
   createAuthService,
+  createOidcClient,
   scheduleAuthCleanup,
 } from '../auth/index.js';
 import { createContentStore } from '../content/index.js';
@@ -15,6 +16,9 @@ import { createAgentSetup } from './agent-setup.js';
 import { buildServer } from './build-server.js';
 
 /** @import { StageDefinition } from '../stages/index.js' */
+
+/** Where the provider sends people back to after sign-in (registered with the provider). */
+const CALLBACK_PATH = '/auth/callback';
 
 /**
  * @typedef {object} AppDeps
@@ -88,6 +92,18 @@ export async function createApp(deps) {
   });
   const lifetimes = { idleMs: config.auth.sessionIdleMs, maxMs: config.auth.sessionMaxMs };
   const auth = createAuthService({ pool, lifetimes });
+  const provider = config.auth.oidc;
+  const oidc =
+    provider === undefined
+      ? undefined
+      : createOidcClient({
+          issuer: provider.issuer,
+          clientId: provider.clientId,
+          clientSecret: provider.clientSecret,
+          redirectUri: `${config.auth.publicBaseUrl}${CALLBACK_PATH}`,
+          postLogoutRedirectUri: `${config.auth.publicBaseUrl}/`,
+          logoutUrl: provider.logoutUrl,
+        });
   const worker = createJobWorker({
     pool,
     handlers: {
@@ -110,6 +126,7 @@ export async function createApp(deps) {
     readiness: () => pingDatabase(pool),
     workflow,
     auth,
+    oidc,
   });
   if (config.worker.enabled) {
     worker.start();

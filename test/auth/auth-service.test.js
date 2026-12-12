@@ -146,6 +146,25 @@ describe('AuthService sessions', () => {
   });
 });
 
+describe('AuthService pending sign-ins', () => {
+  const REQUEST = { state: 'st', nonce: 'no', codeVerifier: 'cv', returnTo: '/app/' };
+
+  it('stores a pending sign-in by the hash of its token and gives it back once', async () => {
+    const token = await auth.saveAuthRequest(REQUEST);
+
+    expect(await auth.takeAuthRequest(token)).toEqual(REQUEST);
+    expect(await auth.takeAuthRequest(token)).toBeUndefined();
+  });
+
+  it('refuses a pending sign-in older than ten minutes', async () => {
+    const token = await auth.saveAuthRequest(REQUEST);
+
+    advance(600_000);
+
+    expect(await auth.takeAuthRequest(token)).toBeUndefined();
+  });
+});
+
 describe('AuthService sign-out and clean-up', () => {
   it('deletes the session and audits the sign-out', async () => {
     const { token, user } = await auth.signIn({ ...PROFILE, subject: 'sub-out' }, [], 'dev');
