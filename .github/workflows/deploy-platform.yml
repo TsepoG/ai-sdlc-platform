@@ -94,6 +94,12 @@ jobs:
         working-directory: infra
         run: npx cdk deploy "ai-sdlc-platform-secrets-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" -c requireDomain=true --require-approval never
 
+      # Who may sign in, in a stack of its own: the user pool is retained and outlives the
+      # platform stack, so pausing dev never deletes users. Deployed before the platform stack.
+      - name: Deploy IdentityStack
+        working-directory: infra
+        run: npx cdk deploy "ai-sdlc-platform-identity-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" -c requireDomain=true --require-approval never
+
       - name: Deploy PlatformStack
         working-directory: infra
         run: >-

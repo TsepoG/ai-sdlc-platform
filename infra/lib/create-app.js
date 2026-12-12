@@ -7,8 +7,9 @@ import {
   PLACEHOLDER_IMAGE_TAG,
   PLATFORM_ENVS,
 } from './constants.js';
-import { readDomain } from './domain.js';
+import { HOST_LABELS, readDomain } from './domain.js';
 import { GithubOidcStack } from './github-oidc-stack.js';
+import { IdentityStack } from './identity-stack.js';
 import { PlatformStack } from './platform-stack.js';
 import { RegistryStack } from './registry-stack.js';
 import { SecretsStack } from './secrets-stack.js';
@@ -42,15 +43,26 @@ export function createApp(app = new App()) {
   }
   const env = /** @type {keyof typeof ENV_SETTINGS} */ (platformEnv);
 
+  const domain = readDomain(app, env);
   const secrets = new SecretsStack(app, `${APP_NAME}-secrets-${env}`, { platformEnv: env });
+  const identity = new IdentityStack(app, `${APP_NAME}-identity-${env}`, {
+    platformEnv: env,
+    domain,
+    cognitoDomainPrefix: contextString(
+      app,
+      'cognitoDomainPrefix',
+      `${APP_NAME}-${HOST_LABELS[env]}`,
+    ),
+  });
   const stacks = [
     new RegistryStack(app, `${APP_NAME}-registry-${env}`, { platformEnv: env }),
     secrets,
+    identity,
     new PlatformStack(app, `${APP_NAME}-${env}`, {
       platformEnv: env,
       imageTag: contextString(app, 'imageTag', PLACEHOLDER_IMAGE_TAG),
       anthropicApiKeySecret: secrets.anthropicApiKey,
-      domain: readDomain(app, env),
+      domain,
     }),
     new GithubOidcStack(app, `${APP_NAME}-github-oidc`, {
       githubSubjectPrefix: contextString(app, 'githubSubjectPrefix', DEFAULT_GITHUB_SUBJECT_PREFIX),
