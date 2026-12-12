@@ -55,6 +55,22 @@ describe('createApp', () => {
     expect(rows.map((row) => row.version)).toContain('0001_initial_schema');
   });
 
+  it('serves the built web app under /app/ when it is there, and warns when it is not', async () => {
+    const webDistDir = await mkdtemp(join(tmpdir(), 'web-dist-'));
+    await writeFile(join(webDistDir, 'index.html'), '<!doctype html><title>app</title>');
+    const { logger, lines } = captureLogger();
+    app = await create({ config: { ...testConfig, webDistDir } });
+    const bare = await create({ logger });
+
+    expect((await app.inject({ method: 'GET', url: '/app/' })).statusCode).toBe(200);
+    expect((await bare.inject({ method: 'GET', url: '/app/' })).statusCode).toBe(404);
+    expect(lines()).toContainEqual(
+      expect.objectContaining({ msg: 'web app not built; /app/ is not served' }),
+    );
+    await bare.close();
+    await rm(webDistDir, { recursive: true, force: true });
+  });
+
   it('serves the stage configuration', async () => {
     app = await create();
 

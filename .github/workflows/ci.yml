@@ -165,6 +165,20 @@ jobs:
           fi
           echo "Stages: $(echo "${body}" | jq -c '[.stages[].key]')"
 
+      - name: Check the image serves the web app under /app/
+        run: |
+          headers="$(curl -fsS -D - -o /tmp/app.html --max-time 5 http://localhost:8080/app/)"
+          if ! grep -q '<div id="root">' /tmp/app.html; then
+            echo "::error::/app/ did not serve the web app"
+            docker logs platform
+            exit 1
+          fi
+          if ! echo "${headers}" | grep -qi "^content-security-policy: default-src 'self'"; then
+            echo "::error::/app/ was served without the Content Security Policy"
+            exit 1
+          fi
+          echo "Web app served under /app/"
+
       - name: Stop container
         if: always()
         run: docker rm -f platform

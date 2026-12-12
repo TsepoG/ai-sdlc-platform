@@ -76,6 +76,7 @@ const MS_PER_HOUR = 3_600_000;
  * @property {'local' | 'test' | 'platform-dev' | 'platform-prod'} platformEnv Platform environment this process runs in.
  * @property {string} stagesDir Directory holding the stage configuration files.
  * @property {string} permissionsFile The permission matrix: who may do what in the workflow.
+ * @property {string} webDistDir The built web app, served under /app/ when it holds index.html.
  * @property {DatabaseConfig} database PostgreSQL connection settings.
  * @property {ContentConfig} content Artifact content store settings.
  * @property {boolean} workflowApiEnabled Whether the workflow routes are registered (local/test only).
@@ -133,6 +134,7 @@ export function loadConfig(source = process.env) {
     platformEnv: env.PLATFORM_ENV,
     stagesDir: env.STAGES_DIR,
     permissionsFile: env.PERMISSIONS_FILE,
+    webDistDir: env.WEB_DIST_DIR,
     database: Object.freeze({
       host: env.DATABASE_HOST,
       port: env.DATABASE_PORT,

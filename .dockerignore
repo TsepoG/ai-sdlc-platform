@@ -11,3 +11,5 @@ docs
 *.md
 Dockerfile
 .dockerignore
+web/dist
+web/test

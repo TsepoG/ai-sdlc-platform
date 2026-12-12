@@ -1,0 +1,85 @@
+/* Plain styles, no inline style attributes: the Content Security Policy allows only 'self'. */
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: #1a1a1a;
+  background: #fff;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+main.narrow {
+  max-width: 32rem;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #ccc;
+}
+.top nav {
+  display: flex;
+  gap: 1rem;
+  flex: 1;
+}
+.top nav a.active {
+  font-weight: bold;
+}
+.brand {
+  font-weight: bold;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+label.inline {
+  display: block;
+}
+input,
+textarea,
+button,
+.button {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+.button {
+  display: inline-block;
+  border: 1px solid #1a1a1a;
+  text-decoration: none;
+  color: inherit;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.4rem;
+  border-bottom: 1px solid #ddd;
+}
+.pages {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.error {
+  color: #a00000;
+}
+.muted {
+  color: #555;
+}
+@media (max-width: 40rem) {
+  table {
+    font-size: 0.9rem;
+  }
+}

@@ -1,5 +1,6 @@
 // @ts-check
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import {
   AUTH_CLEANUP_JOB_TYPE,
   createAuthCleanupHandler,
@@ -53,6 +54,24 @@ async function loadValidatedStages({ config, logger, loadStages = loadStageFiles
       logger.fatal({ err: error, issues: error.issues }, 'invalid stage configuration');
     }
     throw error;
+  }
+}
+
+/**
+ * The built web app's directory, when it holds an index.html; otherwise none, with a warning
+ * (the API still runs, for example in tests or before `npm run build:web`).
+ * @param {string} dir Configured directory.
+ * @param {import('pino').Logger} logger Logger.
+ * @returns {Promise<string | undefined>} Its absolute path, or undefined.
+ */
+async function findWebApp(dir, logger) {
+  const root = resolve(dir);
+  try {
+    await access(join(root, 'index.html'));
+    return root;
+  } catch {
+    logger.warn({ webDistDir: dir }, 'web app not built; /app/ is not served');
+    return undefined;
   }
 }
 
@@ -153,6 +172,7 @@ export async function createApp(deps) {
     workflow,
     auth,
     oidc,
+    webRoot: await findWebApp(config.webDistDir, logger),
   });
   if (config.worker.enabled) {
     worker.start();
