@@ -23,7 +23,9 @@ export function SignIn({ onSignedIn }) {
   const methods = useApi('/auth/methods');
   const location = useLocation();
   const [params] = useSearchParams();
-  const error = SIGN_IN_ERRORS[params.get('signInError') ?? ''];
+  // Own keys only, so a crafted `?signInError=constructor` shows nothing.
+  const code = params.get('signInError') ?? '';
+  const error = Object.hasOwn(SIGN_IN_ERRORS, code) ? SIGN_IN_ERRORS[code] : null;
   const returnTo = `/app${location.pathname}`;
   const offered =
     methods.status === 'ready'
@@ -32,7 +34,7 @@ export function SignIn({ onSignedIn }) {
   return (
     <main className="narrow">
       <h1>AI SDLC platform</h1>
-      {error === undefined ? null : (
+      {error === null ? null : (
         <p role="alert" className="error">
           {error}
         </p>

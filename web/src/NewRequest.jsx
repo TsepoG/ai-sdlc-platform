@@ -30,7 +30,8 @@ export function NewRequest() {
           },
         })
       );
-      navigate(`/initiatives/${created.id}`);
+      // Navigation completes on its own; nothing here waits for it.
+      void navigate(`/initiatives/${created.id}`);
     } catch (failure) {
       setError(/** @type {Error} */ (failure).message);
       setBusy(false);
