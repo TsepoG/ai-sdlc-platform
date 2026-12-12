@@ -14,19 +14,24 @@ function stackNames(context) {
 }
 
 describe('createApp', () => {
-  it('defaults to platform-dev with registry, secrets, platform and OIDC stacks', () => {
+  it('defaults to platform-dev with registry, secrets, identity, platform and OIDC stacks', () => {
     expect(stackNames({})).toEqual([
       'ai-sdlc-platform-registry-platform-dev',
       'ai-sdlc-platform-secrets-platform-dev',
+      'ai-sdlc-platform-identity-platform-dev',
       'ai-sdlc-platform-platform-dev',
       'ai-sdlc-platform-github-oidc',
     ]);
   });
 
   it('names stacks for the requested platform environment', () => {
-    expect(stackNames({ platformEnv: 'platform-prod' })).toContain(
-      'ai-sdlc-platform-platform-prod',
-    );
+    expect(
+      stackNames({
+        platformEnv: 'platform-prod',
+        domainName: 'example.com',
+        hostedZoneId: 'Z0123456789ABCDEFGHIJ',
+      }),
+    ).toContain('ai-sdlc-platform-platform-prod');
   });
 
   it('refuses an unknown platform environment', () => {
