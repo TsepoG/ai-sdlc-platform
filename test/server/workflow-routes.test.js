@@ -128,6 +128,61 @@ describe('workflow routes', () => {
     state.packageHash = response.json().packageHash;
   });
 
+  it('lists Initiatives with paging (200)', async () => {
+    const response = await send('GET', '/initiatives?limit=1&offset=0', AUTHOR);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ limit: 1, offset: 0, total: 1 });
+    expect(response.json().items[0]).toMatchObject({ id: state.initiativeId, status: 'active' });
+  });
+
+  it('shows the open gate in the reviewer’s inbox (200)', async () => {
+    const response = await send('GET', '/me/inbox', REVIEWER);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().gates[0]).toMatchObject({
+      gateRunId: state.gateRunId,
+      packageHash: state.packageHash,
+    });
+  });
+
+  it('serves the version history and a diff (200)', async () => {
+    const saved = await send('POST', `/artifacts/${state.artifactId}/versions`, AUTHOR, {
+      content: '# Epics\nOne more.\n',
+    });
+    const history = await send('GET', `/artifacts/${state.artifactId}/versions`, AUTHOR);
+    const diff = await send('GET', `/versions/${state.versionId}/diff/${saved.json().id}`, AUTHOR);
+
+    expect(history.statusCode).toBe(200);
+    expect(history.json().versions.map((/** @type {{ number: number }} */ v) => v.number)).toEqual([
+      1, 2,
+    ]);
+    expect(diff.statusCode).toBe(200);
+    const added = diff
+      .json()
+      .parts.filter((/** @type {{ change: string }} */ part) => part.change === 'added');
+    expect(added.map((/** @type {{ text: string }} */ part) => part.text).join('')).toContain(
+      'One more.',
+    );
+  });
+
+  it('refuses a diff of versions of different artifacts with 400', async () => {
+    const initiative = await send('GET', `/initiatives/${state.initiativeId}`, AUTHOR);
+    const request = initiative
+      .json()
+      .stageRuns[0].artifacts.find(
+        (/** @type {{ type: string }} */ a) => a.type === 'business-request',
+      );
+    const response = await send(
+      'GET',
+      `/versions/${request.latestVersionId}/diff/${state.versionId}`,
+      AUTHOR,
+    );
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('refuses a stale package hash with 409', async () => {
     const response = await send('POST', `/gate-runs/${state.gateRunId}/decisions`, REVIEWER, {
       outcome: 'approve',
@@ -199,6 +254,15 @@ describe('workflow route errors', () => {
     expect(response.statusCode).toBe(401);
   });
 
+  it.each([
+    '/initiatives',
+    '/me/inbox',
+    `/artifacts/${UNKNOWN_ID}/versions`,
+    `/versions/${UNKNOWN_ID}/diff/${UNKNOWN_ID}`,
+  ])('refuses GET %s without identity with 401', async (url) => {
+    expect((await send('GET', url, {})).statusCode).toBe(401);
+  });
+
   it('refuses an action the permission matrix does not give the role with 403', async () => {
     const auditor = { 'x-dev-user-id': 'u-auditor', 'x-dev-user-roles': 'auditor' };
     const response = await send('POST', '/initiatives', auditor, { title: 'x', request: 'x' });
@@ -215,6 +279,11 @@ describe('workflow route errors', () => {
     ['POST', `/gate-runs/${UNKNOWN_ID}/decisions`, { outcome: 'maybe', packageHash: 'x' }],
     ['POST', `/stage-runs/${UNKNOWN_ID}/packages`, { versionIds: [] }],
     ['POST', '/stage-runs/not-a-uuid/agent-runs', undefined],
+    ['GET', '/initiatives?limit=0', undefined],
+    ['GET', '/initiatives?limit=101', undefined],
+    ['GET', '/initiatives?offset=-1', undefined],
+    ['GET', '/initiatives?page=2', undefined],
+    ['GET', `/versions/${UNKNOWN_ID}/diff/not-a-uuid`, undefined],
   ])('refuses %s %s with an invalid body or id (400)', async (method, url, payload) => {
     const response = await send(/** @type {'GET' | 'POST'} */ (method), url, AUTHOR, payload);
 

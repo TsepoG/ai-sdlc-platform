@@ -14,6 +14,7 @@ import { decide } from './decide.js';
 import { submitPackage } from './packages.js';
 import { authorise } from './permissions.js';
 import { getInitiative, getTimeline } from './queries.js';
+import { diffVersions, getInbox, listInitiatives, listVersions } from './read-models.js';
 import { addComment, addOpenQuestion, answerQuestion } from './questions.js';
 import { getVersion, saveVersion } from './versions.js';
 
@@ -27,6 +28,10 @@ import { getVersion, saveVersion } from './versions.js';
 /** @typedef {import('./decide.js').DecisionResult} DecisionResult */
 /** @typedef {import('./packages.js').SubmittedPackage} SubmittedPackage */
 /** @typedef {import('./queries.js').InitiativeView} InitiativeView */
+/** @typedef {import('./queries.js').AgentStatusView} AgentStatusView */
+/** @typedef {import('./read-models.js').InitiativePage} InitiativePage */
+/** @typedef {import('./read-models.js').Inbox} Inbox */
+/** @typedef {import('./read-models.js').VersionDiff} VersionDiff */
 /** @typedef {import('./agent-runs.js').DraftingStep} DraftingStep */
 /** @typedef {import('./agent-runs.js').AgentRunStart} AgentRunStart */
 /** @typedef {import('./agent-runs.js').AgentRunOutcome} AgentRunOutcome */
@@ -76,6 +81,14 @@ import { getVersion, saveVersion } from './versions.js';
  *   The Initiative's audit trail.
  * @property {(stageRunId: string, principal: Principal) => Promise<{ jobId: string }>} requestAgentRun
  *   Queue the stage agent to draft again (resuming a paused drafting step).
+ * @property {(page: { limit: number, offset: number }, principal: Principal) => Promise<InitiativePage>} listInitiatives
+ *   A page of Initiatives, most recently updated first.
+ * @property {(principal: Principal) => Promise<Inbox>} getInbox
+ *   What is waiting for the principal.
+ * @property {(artifactId: string, principal: Principal) => Promise<{ artifactId: string, versions: VersionView[] }>} listVersions
+ *   An artifact's version history.
+ * @property {(fromId: string, toId: string, principal: Principal) => Promise<VersionDiff>} diffVersions
+ *   A line diff of two versions of the same artifact.
  */
 
 /**
@@ -179,6 +192,13 @@ function bindService(deps) {
       guarded(principal, 'read', undefined, () => getInitiative(deps, initiativeId)),
     getTimeline: (initiativeId, principal) =>
       guarded(principal, 'read', undefined, () => getTimeline(deps, initiativeId)),
+    listInitiatives: (page, principal) =>
+      guarded(principal, 'read', undefined, () => listInitiatives(deps, page)),
+    getInbox: (principal) => guarded(principal, 'read', undefined, () => getInbox(deps, principal)),
+    listVersions: (artifactId, principal) =>
+      guarded(principal, 'read', undefined, () => listVersions(deps, artifactId)),
+    diffVersions: (fromId, toId, principal) =>
+      guarded(principal, 'read', undefined, () => diffVersions(deps, fromId, toId)),
     requestAgentRun: (stageRunId, principal) =>
       guarded(principal, 'agent.rerun', { stageRun: stageRunId }, () =>
         requestAgentRun(deps, stageRunId, actorOf(principal)),
