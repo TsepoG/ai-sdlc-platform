@@ -4,7 +4,9 @@ import {
   answerBody,
   createInitiativeBody,
   decisionBody,
+  diffParams,
   idParams,
+  pageQuery,
   parseInput,
   saveVersionBody,
   submitPackageBody,
@@ -37,6 +39,24 @@ export async function workflowRoutes(app, { workflow, identify }) {
     const principal = await who(request);
     const input = parseInput(createInitiativeBody, request.body);
     return reply.status(HTTP_CREATED).send(await workflow.createInitiative(input, principal));
+  });
+
+  app.get('/initiatives', async (request) => {
+    const principal = await who(request);
+    return workflow.listInitiatives(parseInput(pageQuery, request.query), principal);
+  });
+
+  app.get('/me/inbox', async (request) => workflow.getInbox(await who(request)));
+
+  app.get('/artifacts/:id/versions', async (request) => {
+    const principal = await who(request);
+    return workflow.listVersions(parseInput(idParams, request.params).id, principal);
+  });
+
+  app.get('/versions/:a/diff/:b', async (request) => {
+    const principal = await who(request);
+    const { a, b } = parseInput(diffParams, request.params);
+    return workflow.diffVersions(a, b, principal);
   });
 
   app.get('/initiatives/:id', async (request) => {

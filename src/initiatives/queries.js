@@ -2,6 +2,7 @@
 import { listAuditEvents } from '../audit/index.js';
 import { withReadSnapshot } from '../db/index.js';
 import { NotFoundError } from '../errors/index.js';
+import { AGENT_RUN_JOB_TYPE } from '../jobs/index.js';
 
 /** @import { WorkflowDeps } from './context.js' */
 /** @import { StoredAuditEvent } from '../audit/index.js' */
@@ -32,10 +33,71 @@ import { NotFoundError } from '../errors/index.js';
  *   Artifacts with their latest version.
  * @property {{ id: string, packageHash: string, status: string, versionIds: string[] }[]} packages
  *   Review packages.
+ * @property {AgentStatusView | null} agent What the stage agent is doing, or null when it has
+ *   never been asked to draft for this run.
  */
 
 /**
- * Read an Initiative with its stage runs, steps, gates, artifacts and packages.
+ * @typedef {object} AgentStatusView
+ * @property {'queued' | 'running' | 'succeeded' | 'failed' | 'superseded' | 'paused'} status
+ *   `paused`: its drafting step stopped after the agent failed for good, until someone re-runs
+ *   it; `queued`: a run waits on the job worker (including a retry); `superseded`: the stage moved
+ *   on before the draft arrived, so it was discarded.
+ * @property {AgentRunSummary | null} latestRun The latest run, when one has started.
+ */
+
+/**
+ * @typedef {object} AgentRunSummary
+ * @property {string} status Its own status.
+ * @property {string} provider Provider.
+ * @property {string} model Model.
+ * @property {number} tokensIn Input tokens.
+ * @property {number} tokensOut Output tokens.
+ * @property {number} costUsd Cost in US dollars.
+ * @property {string | null} errorCode Why it failed, when it did.
+ * @property {string} createdAt ISO timestamp.
+ */
+
+/**
+ * The stage agent's status for one stage run, from the facts the query gathered.
+ * @param {{ paused: boolean, queued: boolean, status: string | null, provider: string, model: string, tokens_in: number, tokens_out: number, cost_usd: string, error_code: string | null, created_at: Date | null }} row
+ *   Whether a step is paused or a job is waiting, and the latest run's columns (null when none).
+ * @returns {AgentStatusView | null} The status, or null when the agent was never asked.
+ */
+export function agentStatus(row) {
+  const latestRun =
+    row.status === null
+      ? null
+      : {
+          status: row.status,
+          provider: row.provider,
+          model: row.model,
+          tokensIn: row.tokens_in,
+          tokensOut: row.tokens_out,
+          costUsd: Number(row.cost_usd),
+          errorCode: row.error_code,
+          createdAt: /** @type {Date} */ (row.created_at).toISOString(),
+        };
+  if (row.paused) {
+    return { status: 'paused', latestRun };
+  }
+  if (row.status === 'running') {
+    return { status: 'running', latestRun };
+  }
+  if (row.queued) {
+    return { status: 'queued', latestRun };
+  }
+  if (latestRun === null) {
+    return null;
+  }
+  return {
+    status: /** @type {AgentStatusView['status']} */ (latestRun.status),
+    latestRun,
+  };
+}
+
+/**
+ * Read an Initiative with its stage runs, steps, gates, artifacts, packages and agent status.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {string} initiativeId Initiative ID.
  * @returns {Promise<InitiativeView>} The Initiative.
@@ -85,6 +147,21 @@ export function getInitiative(deps, initiativeId) {
          WHERE r.initiative_id = $1 GROUP BY p.id ORDER BY p.submitted_at`,
       [initiativeId],
     );
+    const agents = await db.query(
+      `SELECT r.id AS stage_run_id,
+           EXISTS (SELECT 1 FROM step_runs s WHERE s.stage_run_id = r.id AND s.state = 'paused')
+             AS paused,
+           EXISTS (SELECT 1 FROM jobs j WHERE j.type = $2 AND j.payload->>'stageRunId' = r.id::text
+             AND j.status IN ('pending', 'running')) AS queued,
+           latest.status, latest.provider, latest.model, latest.tokens_in, latest.tokens_out,
+           latest.cost_usd, latest.error_code, latest.created_at
+         FROM stage_runs r
+         LEFT JOIN LATERAL (SELECT * FROM agent_runs WHERE stage_run_id = r.id
+                            ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true
+         WHERE r.initiative_id = $1`,
+      [initiativeId, AGENT_RUN_JOB_TYPE],
+    );
+    const agentByRun = new Map(agents.rows.map((row) => [row.stage_run_id, agentStatus(row)]));
     const initiative = rows[0];
     return {
       id: initiative.id,
@@ -136,6 +213,7 @@ export function getInitiative(deps, initiativeId) {
             status: pkg.status,
             versionIds: pkg.version_ids,
           })),
+        agent: agentByRun.get(run.id) ?? null,
       })),
     };
   });
