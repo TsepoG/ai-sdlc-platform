@@ -14,6 +14,7 @@ export const testConfig = {
   appVersion: '9.9.9-test',
   platformEnv: 'local',
   stagesDir: REAL_STAGES_DIR,
+  permissionsFile: join(import.meta.dirname, '../../config/permissions.yaml'),
   database: {
     host: 'localhost',
     port: 5432,

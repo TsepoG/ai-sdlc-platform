@@ -1,4 +1,5 @@
 // @ts-check
+import { readFile } from 'node:fs/promises';
 import {
   AUTH_CLEANUP_JOB_TYPE,
   createAuthCleanupHandler,
@@ -8,10 +9,11 @@ import {
 } from '../auth/index.js';
 import { createContentStore } from '../content/index.js';
 import { createPool, migrate, pingDatabase } from '../db/index.js';
-import { StageConfigError } from '../errors/index.js';
+import { ConfigError, StageConfigError } from '../errors/index.js';
 import { createWorkflowService } from '../initiatives/index.js';
 import { AGENT_RUN_JOB_TYPE, createJobWorker, createLogHandler } from '../jobs/index.js';
 import { loadStages as loadStageFiles } from '../stages/index.js';
+import { parsePermissions } from '../workflow/index.js';
 import { createAgentSetup } from './agent-setup.js';
 import { buildServer } from './build-server.js';
 
@@ -55,7 +57,29 @@ async function loadValidatedStages({ config, logger, loadStages = loadStageFiles
 }
 
 /**
- * Prepare everything the service needs, in order, failing fast: stage config, database
+ * Load the permission matrix and check it against the stages.
+ * @param {string} file Permission matrix file.
+ * @param {ReadonlyArray<StageDefinition>} stages Loaded stages.
+ * @returns {Promise<import('../workflow/index.js').PermissionMatrix>} The matrix.
+ * @throws {ConfigError} When it cannot be read or is invalid.
+ */
+async function loadPermissions(file, stages) {
+  /** @type {string} */
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    throw new ConfigError(`Permission matrix ${file} cannot be read`, { cause: error });
+  }
+  return parsePermissions(
+    text,
+    stages.map((stage) => stage.key),
+  );
+}
+
+/**
+ * Prepare everything the service needs, in order, failing fast: stage config and permission
+ * matrix, database
  * connection and migrations (applied before the server listens), the session clean-up job,
  * content store, the agent
  * runtime (models, routing, templates), workflow service and the job worker. Closing the server
@@ -64,11 +88,12 @@ async function loadValidatedStages({ config, logger, loadStages = loadStageFiles
  * @returns {Promise<import('./build-server.js').AppServer>} Configured Fastify instance (not listening).
  * @throws {StageConfigError} When the stage configuration is invalid; the details are logged first.
  * @throws {import('../errors/index.js').MigrationError} When migrations cannot be applied.
- * @throws {import('../errors/index.js').ConfigError} When the agent configuration is invalid.
+ * @throws {ConfigError} When the permission matrix or the agent configuration is invalid.
  */
 export async function createApp(deps) {
   const { config, logger } = deps;
   const stages = await loadValidatedStages(deps);
+  const permissions = await loadPermissions(config.permissionsFile, stages);
   const ownsPool = deps.pool === undefined;
   const pool = deps.pool ?? createPool(config.database, { logger });
   const contentStore = deps.contentStore ?? createContentStore(config.content);
@@ -89,6 +114,7 @@ export async function createApp(deps) {
     stages,
     contentStore,
     separationOfDuties: config.separationOfDuties,
+    permissions,
   });
   const lifetimes = { idleMs: config.auth.sessionIdleMs, maxMs: config.auth.sessionMaxMs };
   const auth = createAuthService({ pool, lifetimes });

@@ -11,7 +11,14 @@ import {
   ProviderError,
 } from '../../src/errors/index.js';
 import { createAgentRunStore } from '../../src/initiatives/index.js';
-import { activeRun, AUTHOR, createHarness, REVIEWER } from '../initiatives/harness.js';
+import {
+  activeRun,
+  AUTHOR,
+  createHarness,
+  READER,
+  REVIEWER,
+  withRoles,
+} from '../initiatives/harness.js';
 import { createScriptedProvider, toolCall } from './scripted-provider.js';
 import { writeTool } from './tool-doubles.js';
 
@@ -164,7 +171,7 @@ async function agentRuns(stageRunId) {
  * @returns {Promise<import('../../src/audit/index.js').StoredAuditEvent[]>} Events.
  */
 function timeline(initiativeId) {
-  return harness.service.getTimeline(initiativeId);
+  return harness.service.getTimeline(initiativeId, READER);
 }
 
 /**
@@ -245,7 +252,7 @@ describe('runStageAgent: a successful run', () => {
 
     const result = await runStageAgent(runtimeDeps(textProvider(), agent), stageRunId);
 
-    const version = await harness.service.getVersion(result.outputVersionIds[0]);
+    const version = await harness.service.getVersion(result.outputVersionIds[0], READER);
     expect(version).toMatchObject({ createdByType: 'agent', createdById: AGENT_KEY });
     expect(version.sourceVersionIds.length).toBeGreaterThan(0);
   });
@@ -324,8 +331,7 @@ describe('runStageAgent: a successful run', () => {
         packageHash: submitted.packageHash,
         feedback: 'Add NFRs for availability.',
       },
-      REVIEWER,
-      ['product-owner'],
+      withRoles(REVIEWER, ['product-owner']),
     );
     const { agent, contexts } = briefAgent();
 
@@ -602,14 +608,15 @@ describe('runStageAgent: before a run starts', () => {
     await harness.service.decide(
       /** @type {string} */ (submitted.gateRunId),
       { outcome: 'approve', packageHash: submitted.packageHash },
-      REVIEWER,
-      ['product-owner'],
+      withRoles(REVIEWER, ['product-owner']),
     );
 
     await expect(
       runStageAgent(runtimeDeps(textProvider(), briefAgent().agent), stageRunId),
     ).rejects.toBeInstanceOf(InvalidTransitionError);
-    expect((await harness.service.getInitiative(initiativeId)).status).toBe('awaiting_stage');
+    expect((await harness.service.getInitiative(initiativeId, READER)).status).toBe(
+      'awaiting_stage',
+    );
   });
 
   it('refuses a stage whose agent is not registered, recording nothing', async () => {
