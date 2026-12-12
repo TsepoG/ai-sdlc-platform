@@ -83,3 +83,33 @@ td {
     font-size: 0.9rem;
   }
 }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.content {
+  border: 1px solid #ddd;
+  padding: 0.5rem 1rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+div.content {
+  white-space: normal;
+}
+.diff {
+  border: 1px solid #ddd;
+  padding: 0.5rem;
+  white-space: pre-wrap;
+}
+.diff ins,
+p ins {
+  background: #dcfce7;
+  text-decoration: none;
+}
+.diff del,
+p del {
+  background: #fee2e2;
+}

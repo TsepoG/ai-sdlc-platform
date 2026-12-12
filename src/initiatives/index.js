@@ -63,7 +63,7 @@ import { getVersion, saveVersion } from './versions.js';
  *   Create an Initiative and start its first stage.
  * @property {(artifactId: string, input: SaveVersionInput, principal: Principal) => Promise<VersionView>} saveVersion
  *   Save content as a new immutable version.
- * @property {(versionId: string, principal: Principal) => Promise<VersionView & { content: string }>} getVersion
+ * @property {(versionId: string, principal: Principal) => Promise<VersionView & { content: string, createdByName: string | null }>} getVersion
  *   Read a version with its content.
  * @property {(stageRunId: string, versionIds: string[], principal: Principal) => Promise<SubmittedPackage>} submitPackage
  *   Submit versions for review.
@@ -85,7 +85,7 @@ import { getVersion, saveVersion } from './versions.js';
  *   A page of Initiatives, most recently updated first.
  * @property {(principal: Principal) => Promise<Inbox>} getInbox
  *   What is waiting for the principal.
- * @property {(artifactId: string, principal: Principal) => Promise<{ artifactId: string, versions: VersionView[] }>} listVersions
+ * @property {(artifactId: string, principal: Principal) => Promise<import('./read-models.js').VersionHistory>} listVersions
  *   An artifact's version history.
  * @property {(fromId: string, toId: string, principal: Principal) => Promise<VersionDiff>} diffVersions
  *   A line diff of two versions of the same artifact.
