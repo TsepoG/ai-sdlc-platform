@@ -1,5 +1,5 @@
 // @ts-check
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { BRIEF_RUN, EMPTY_INBOX, fakeApi, INITIATIVE, OWNER, renderApp } from './render.jsx';
@@ -190,6 +190,34 @@ describe('deciding a gate', () => {
     await userEvent.click(run.getByRole('button', { name: 'Decide' }));
 
     expect((await run.findByRole('alert')).textContent).toMatch(message);
+    expect(loads(calls)).toBe(2);
+  });
+
+  it('keeps the conflict on screen when the reload closes the gate', async () => {
+    let loaded = 0;
+    const calls = fakeApi({
+      'GET /me': { body: OWNER },
+      // The first load shows the gate open; after the refusal, someone else has decided it.
+      'GET /initiatives/i-1': () => {
+        loaded += 1;
+        const gates = BRIEF_RUN.gates.map((gate) =>
+          loaded === 1 ? gate : { ...gate, state: 'decided' },
+        );
+        return { body: { ...INITIATIVE, stageRuns: [{ ...BRIEF_RUN, gates }] } };
+      },
+      'POST /gate-runs/g-1/decisions': {
+        status: 409,
+        body: { error: { code: 'GATE_NOT_OPEN', message: 'Server says no.' } },
+      },
+    });
+    renderApp('/initiatives/i-1');
+    const run = within(await screen.findByRole('region', { name: 'brief attempt 1' }));
+
+    await userEvent.click(run.getByRole('button', { name: 'Decide' }));
+
+    expect((await run.findByRole('alert')).textContent).toMatch(/gate is no longer open/);
+    await waitFor(() => expect(run.queryByRole('form', { name: /Decide/ })).toBeNull());
+    expect(run.getAllByRole('alert')).toHaveLength(1);
     expect(loads(calls)).toBe(2);
   });
 
