@@ -42,7 +42,7 @@ function Editor({ version }) {
           body: { content, format: version.format, sourceVersionIds: [version.id] },
         })
       );
-      navigate(`/versions/${saved.id}`);
+      void navigate(`/versions/${saved.id}`);
     } catch (failure) {
       setError(/** @type {Error} */ (failure).message);
       setBusy(false);
