@@ -42,15 +42,15 @@ Same rules as Phase 03 (`CODING_PRINCIPLES.md` §8): **stacked PRs** of about
 with "Create a merge commit"; every description starts with **In plain
 words**, using `.github/pull_request_template.md`.
 
-| PR  | Branch                      | Contents                                                                                                                                                  |
-| --- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `docs/phase-04`             | This phase file (unchanged, then a Prettier-only commit if needed), ADR 0007, ADR 0008                                                                    |
-| 2   | `feat/p04-identity-infra`   | Identity stack (Cognito); domain, certificate and HTTPS on the platform stack; HTTP → HTTPS redirect; smoke test over HTTPS. Workflow routes still off   |
-| 3   | `feat/p04-auth`             | Config for `AUTH_MODE=oidc`; sign-in, callback and sign-out; sessions and users tables; group → role mapping; `GET /me`; security headers; CSRF defence  |
-| 4   | `feat/p04-permissions-api`  | Permission matrix on every workflow route; new read routes (list, inbox, version history, diff, agent status)                                             |
-| 5   | `feat/p04-web-shell`        | `web/` app: build, lint, tests, served by Fastify; sign-in/out, layout, initiative list, create form                                                     |
-| 6   | `feat/p04-web-brief`        | Initiative page, version view, edit as new version, diff, questions, submit, decide, re-run agent                                                         |
-| 7   | `feat/p04-enable-dev`       | Turn it on in platform dev (`AUTH_MODE=oidc`, workflow API on); smoke test expects 401 not 404; README owner steps; `CLAUDE.md`; roadmap                |
+| PR  | Branch                     | Contents                                                                                                                                                |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `docs/phase-04`            | This phase file (unchanged, then a Prettier-only commit if needed), ADR 0007, ADR 0008                                                                  |
+| 2   | `feat/p04-identity-infra`  | Identity stack (Cognito); domain, certificate and HTTPS on the platform stack; HTTP → HTTPS redirect; smoke test over HTTPS. Workflow routes still off  |
+| 3   | `feat/p04-auth`            | Config for `AUTH_MODE=oidc`; sign-in, callback and sign-out; sessions and users tables; group → role mapping; `GET /me`; security headers; CSRF defence |
+| 4   | `feat/p04-permissions-api` | Permission matrix on every workflow route; new read routes (list, inbox, version history, diff, agent status)                                           |
+| 5   | `feat/p04-web-shell`       | `web/` app: build, lint, tests, served by Fastify; sign-in/out, layout, initiative list, create form                                                    |
+| 6   | `feat/p04-web-brief`       | Initiative page, version view, edit as new version, diff, questions, submit, decide, re-run agent                                                       |
+| 7   | `feat/p04-enable-dev`      | Turn it on in platform dev (`AUTH_MODE=oidc`, workflow API on); smoke test expects 401 not 404; README owner steps; `CLAUDE.md`; roadmap                |
 
 If a PR would go well over 400 lines (PR 6 might), split it further and say so
 in the plan.
@@ -149,19 +149,20 @@ hand). Every PR must still be safe to deploy on its own.
   validated with Zod at startup): action → roles. Checked in the service
   layer for every workflow call, not only in routes. Defaults:
 
-  | Action                          | Roles                                                            |
-  | ------------------------------- | ---------------------------------------------------------------- |
-  | Read anything                   | any mapped role                                                  |
-  | Create an Initiative            | `requester`, `product-owner`                                     |
-  | Save a version (edit a draft)   | `contributor`, `product-owner`; `requester` on their own Initiatives' Brief |
-  | Submit a package                | `contributor`, `product-owner`; `requester` on their own Initiatives' Brief |
-  | Re-run the stage agent          | `contributor`, `product-owner`                                   |
-  | Answer an open question         | `requester`, `contributor`, `product-owner`                      |
-  | Decide a gate                   | the gate's approver role (from the stage YAML), as today         |
+  | Action                        | Roles                                                                       |
+  | ----------------------------- | --------------------------------------------------------------------------- |
+  | Read anything                 | any mapped role                                                             |
+  | Create an Initiative          | `requester`, `product-owner`                                                |
+  | Save a version (edit a draft) | `contributor`, `product-owner`; `requester` on their own Initiatives' Brief |
+  | Submit a package              | `contributor`, `product-owner`; `requester` on their own Initiatives' Brief |
+  | Re-run the stage agent        | `contributor`, `product-owner`                                              |
+  | Answer an open question       | `requester`, `contributor`, `product-owner`                                 |
+  | Decide a gate                 | the gate's approver role (from the stage YAML), as today                    |
 
   The product owner can therefore create, edit, submit **and** approve
   (decided 10 Dec 2026). `auditor` reads only; `platform-admin` has no extra
   powers in the app yet. Agents never decide (unchanged).
+
 - New routes (all behind sign-in):
   - `GET /initiatives` — list with status, current stage and step, updated
     at; simple paging.
