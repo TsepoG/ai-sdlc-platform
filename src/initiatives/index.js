@@ -17,6 +17,7 @@ import { authorise } from './permissions.js';
 import { getInitiative, getTimeline } from './queries.js';
 import { diffVersions, getInbox, listInitiatives, listVersions } from './read-models.js';
 import { addComment, addOpenQuestion, answerQuestion } from './questions.js';
+import { getTimelinePage, listAgentRuns, verifyTimeline } from './timeline.js';
 import { getVersion, saveVersion } from './versions.js';
 
 /** @typedef {import('./context.js').Actor} Actor */
@@ -82,6 +83,12 @@ import { getVersion, saveVersion } from './versions.js';
  *   principal there (for the web app; the service still checks every call).
  * @property {(initiativeId: string, principal: Principal) => Promise<import('../audit/index.js').StoredAuditEvent[]>} getTimeline
  *   The Initiative's audit trail.
+ * @property {(initiativeId: string, query: import('./timeline.js').TimelinePageQuery, principal: Principal) => Promise<import('./timeline.js').TimelinePage>} getTimelinePage
+ *   One page of the Initiative's audit trail, newest first, with actor names.
+ * @property {(initiativeId: string, principal: Principal) => Promise<import('../audit/index.js').ChainVerification>} verifyTimeline
+ *   Check the audit chain, counting the Initiative's events.
+ * @property {(initiativeId: string, principal: Principal) => Promise<import('./timeline.js').AgentRunDetails[]>} listAgentRuns
+ *   Every agent run of the Initiative, with provider, model, template version and cost.
  * @property {(stageRunId: string, principal: Principal) => Promise<{ jobId: string }>} requestAgentRun
  *   Queue the stage agent to draft again (resuming a paused drafting step).
  * @property {(page: { limit: number, offset: number }, principal: Principal) => Promise<InitiativePage>} listInitiatives
@@ -241,6 +248,12 @@ function bindService(deps) {
       }),
     getTimeline: (initiativeId, principal) =>
       guarded(principal, 'read', undefined, () => getTimeline(deps, initiativeId)),
+    getTimelinePage: (initiativeId, query, principal) =>
+      guarded(principal, 'read', undefined, () => getTimelinePage(deps, initiativeId, query)),
+    verifyTimeline: (initiativeId, principal) =>
+      guarded(principal, 'read', undefined, () => verifyTimeline(deps, initiativeId)),
+    listAgentRuns: (initiativeId, principal) =>
+      guarded(principal, 'read', undefined, () => listAgentRuns(deps, initiativeId)),
     listInitiatives: (page, principal) =>
       guarded(principal, 'read', undefined, () => listInitiatives(deps, page)),
     getInbox: (principal) => guarded(principal, 'read', undefined, () => getInbox(deps, principal)),

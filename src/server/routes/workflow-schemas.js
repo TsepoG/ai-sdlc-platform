@@ -34,6 +34,18 @@ const MAX_PAGE = 100;
 const DEFAULT_PAGE = 25;
 const MAX_OFFSET = 1_000_000;
 
+const MAX_TIMELINE_PAGE = 200;
+const DEFAULT_TIMELINE_PAGE = 50;
+
+/** Query of `GET /initiatives/:id/timeline`: page size, and the sequence number to page back from. */
+export const timelineQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(MAX_TIMELINE_PAGE).default(DEFAULT_TIMELINE_PAGE),
+  before: z
+    .string()
+    .regex(/^[1-9]\d{0,17}$/)
+    .optional(),
+});
+
 /** Query of `GET /initiatives`. */
 export const pageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(MAX_PAGE).default(DEFAULT_PAGE),

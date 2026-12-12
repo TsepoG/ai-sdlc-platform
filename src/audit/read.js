@@ -33,6 +33,10 @@ export const SELECT_BATCH_AFTER = `SELECT seq, id, occurred_at, actor_type, acto
   entity_type, entity_id, initiative_id, data, prev_hash, hash FROM audit_events
   WHERE seq > $1 ORDER BY seq LIMIT $2`;
 
+/** Columns of a stored event, for queries elsewhere that add their own joins. */
+export const AUDIT_COLUMNS = `seq, id, occurred_at, actor_type, actor_id, action, entity_type,
+  entity_id, initiative_id, data, prev_hash, hash`;
+
 /**
  * Map an audit_events row to a stored event.
  * @param {AuditRow} row Database row.
