@@ -27,6 +27,19 @@ const uuid = z.uuid();
 /** Path parameter `:id`. */
 export const idParams = z.strictObject({ id: uuid });
 
+/** Path parameters of `GET /versions/:a/diff/:b`. */
+export const diffParams = z.strictObject({ a: uuid, b: uuid });
+
+const MAX_PAGE = 100;
+const DEFAULT_PAGE = 25;
+const MAX_OFFSET = 1_000_000;
+
+/** Query of `GET /initiatives`. */
+export const pageQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE).default(DEFAULT_PAGE),
+  offset: z.coerce.number().int().min(0).max(MAX_OFFSET).default(0),
+});
+
 /** POST /initiatives */
 export const createInitiativeBody = z.strictObject({
   title: safeText(MAX_TITLE),
