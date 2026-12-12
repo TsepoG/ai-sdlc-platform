@@ -155,7 +155,12 @@ export async function createAgentSetup({ config, stages, pool, contentStore, log
   assertStagesRunnable(stages, { agents, providers, models });
   /** @type {AgentRuntimeDeps} */
   const runtime = {
-    store: createAgentRunStore({ pool, stages, contentStore }),
+    store: createAgentRunStore({
+      pool,
+      stages,
+      contentStore,
+      publicBaseUrl: config.auth.publicBaseUrl,
+    }),
     stages,
     agents,
     providers,

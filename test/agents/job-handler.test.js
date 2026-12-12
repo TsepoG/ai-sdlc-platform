@@ -13,6 +13,7 @@ import { createStubProvider } from '../../src/ai/index.js';
 import { InvalidTransitionError, ProviderError } from '../../src/errors/index.js';
 import { createAgentRunStore } from '../../src/initiatives/index.js';
 import { AGENT_RUN_JOB_TYPE, createJobWorker, enqueueJob } from '../../src/jobs/index.js';
+import { NOTIFY_JOB_TYPE } from '../../src/notifications/index.js';
 import { withTransaction } from '../../src/db/index.js';
 import {
   activeRun,
@@ -89,7 +90,8 @@ function agentWorker(provider) {
   );
   return createJobWorker({
     pool: harness.db.pool,
-    handlers: { [AGENT_RUN_JOB_TYPE]: handler },
+    // Notices the runs queue are delivered nowhere here; test/initiatives/notify.test.js covers them.
+    handlers: { [AGENT_RUN_JOB_TYPE]: handler, [NOTIFY_JOB_TYPE]: async () => {} },
     settings: {
       enabled: true,
       pollIntervalMs: 5,
@@ -202,7 +204,8 @@ describe('running agent-run jobs', () => {
   it('drafts the Brief when the worker runs the job', async () => {
     const { initiativeId, stageRunId } = await newInitiative();
 
-    expect(await drain(agentWorker(createStubProvider()))).toEqual(['done']);
+    // The run, then its draft-ready notice.
+    expect(await drain(agentWorker(createStubProvider()))).toEqual(['done', 'done']);
 
     const run = await activeRun(harness, initiativeId, 'brief');
     const drafted = run.artifacts.filter((artifact) => artifact.latestVersionId !== null);
@@ -219,13 +222,28 @@ describe('running agent-run jobs', () => {
       [stageRunId],
     );
     expect(rows).toEqual([{ job_id: (await agentJobs(stageRunId))[0].id }]);
+    const { rows: notices } = await harness.db.pool.query(
+      `SELECT payload->'notification' AS notification FROM jobs
+       WHERE type = $1 AND payload->>'initiativeId' = $2`,
+      [NOTIFY_JOB_TYPE, initiativeId],
+    );
+    expect(notices).toEqual([
+      {
+        notification: expect.objectContaining({
+          kind: 'draft_ready',
+          actor: 'agent',
+          stageName: 'Brief',
+        }),
+      },
+    ]);
   });
 
   it('pauses the drafting step after two failed attempts, then re-runs on request', async () => {
     const { initiativeId, stageRunId } = await newInitiative();
     const provider = failingProvider();
 
-    expect(await drain(agentWorker(provider))).toEqual(['retry', 'failed']);
+    // Two failed attempts, then the drafting-paused notice.
+    expect(await drain(agentWorker(provider))).toEqual(['retry', 'failed', 'done']);
 
     expect(provider.calls).toBe(2);
     expect(await draftingStates(initiativeId)).toEqual([[1, 'paused']]);
@@ -243,7 +261,7 @@ describe('running agent-run jobs', () => {
     const { jobId } = await harness.service.requestAgentRun(stageRunId, AUTHOR);
 
     expect(await draftingStates(initiativeId)).toEqual([[1, 'running']]);
-    expect(await drain(agentWorker(createStubProvider()))).toEqual(['done']);
+    expect(await drain(agentWorker(createStubProvider()))).toEqual(['done', 'done']);
     const rerun = (await agentJobs(stageRunId)).at(-1);
     expect(rerun).toMatchObject({ id: jobId, status: 'done', max_attempts: 2 });
     expect(rerun?.idempotency_key).toMatch(new RegExp(`^agent-run:${stageRunId}:1:rerun:`));
@@ -307,7 +325,7 @@ describe('running agent-run jobs', () => {
       }),
     );
     // Draft once, then submit, so the cycle-1 step is done before its own job runs again.
-    expect(await drain(agentWorker(stub))).toEqual(['done', 'done']);
+    expect(await drain(agentWorker(stub))).toEqual(['done', 'done', 'done']);
     expect(stub.requests).toHaveLength(1);
 
     const run = await activeRun(harness, initiativeId, 'brief');
@@ -324,7 +342,8 @@ describe('running agent-run jobs', () => {
         idempotencyKey: `after-submit:${stageRunId}`,
       }),
     );
-    expect(await drain(agentWorker(stub))).toEqual(['done']);
+    // The skipped run, and the approval-needed notice the submission queued.
+    expect(await drain(agentWorker(stub))).toEqual(['done', 'done']);
     expect(stub.requests).toHaveLength(1);
   });
 

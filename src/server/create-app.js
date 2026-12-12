@@ -11,7 +11,7 @@ import {
 import { createContentStore } from '../content/index.js';
 import { createPool, migrate, pingDatabase } from '../db/index.js';
 import { ConfigError, StageConfigError } from '../errors/index.js';
-import { createWorkflowService } from '../initiatives/index.js';
+import { createNotificationFailureRecorder, createWorkflowService } from '../initiatives/index.js';
 import { createNotifyHandler, NOTIFY_JOB_TYPE } from '../notifications/index.js';
 import { AGENT_RUN_JOB_TYPE, createJobWorker, createLogHandler } from '../jobs/index.js';
 import { loadStages as loadStageFiles } from '../stages/index.js';
@@ -152,6 +152,7 @@ export async function createApp(deps) {
     separationOfDuties: config.separationOfDuties,
     permissions,
     dataPolicy,
+    publicBaseUrl: config.auth.publicBaseUrl,
   });
   const lifetimes = { idleMs: config.auth.sessionIdleMs, maxMs: config.auth.sessionMaxMs };
   const auth = createAuthService({ pool, lifetimes });
@@ -172,7 +173,10 @@ export async function createApp(deps) {
     handlers: {
       log: createLogHandler(logger),
       [AGENT_RUN_JOB_TYPE]: agents.handler,
-      [NOTIFY_JOB_TYPE]: createNotifyHandler(createNotifier(config.notifications, logger)),
+      [NOTIFY_JOB_TYPE]: createNotifyHandler(createNotifier(config.notifications, logger), {
+        logger,
+        recordFailure: createNotificationFailureRecorder({ pool, stages, contentStore }),
+      }),
       [AUTH_CLEANUP_JOB_TYPE]: createAuthCleanupHandler({
         pool,
         lifetimes,

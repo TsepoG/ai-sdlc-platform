@@ -28,6 +28,8 @@ import { NotFoundError } from '../errors/index.js';
  * @property {ReadonlyArray<StageDefinition>} stages Loaded, validated stage configuration.
  * @property {ContentStore} contentStore Where version content lives.
  * @property {() => Date} now Clock.
+ * @property {string} [publicBaseUrl] Origin of the web app, for links in notifications (default:
+ *   none, so links are paths).
  * @property {DataPolicy} [dataPolicy] What data the environment may hold, and whether creating a
  *   request needs the person's confirmation (default: synthetic, no confirmation).
  */

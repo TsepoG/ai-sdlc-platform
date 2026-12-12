@@ -79,7 +79,7 @@ export async function loadRealPermissions() {
 
 /**
  * Build a workflow service on an isolated test schema and a temporary content directory.
- * @param {{ stagesDir?: string, adjustStages?: (stages: import('../../src/stages/index.js').StageDefinition[]) => import('../../src/stages/index.js').StageDefinition[], separationOfDuties?: import('../../src/workflow/index.js').SeparationOfDutiesMode, dataPolicy?: import('../../src/initiatives/index.js').DataPolicy }} [options]
+ * @param {{ stagesDir?: string, adjustStages?: (stages: import('../../src/stages/index.js').StageDefinition[]) => import('../../src/stages/index.js').StageDefinition[], separationOfDuties?: import('../../src/workflow/index.js').SeparationOfDutiesMode, dataPolicy?: import('../../src/initiatives/index.js').DataPolicy, publicBaseUrl?: string }} [options]
  *   Stage directory (default: the real config), an optional change to the loaded stages, and the
  *   separation-of-duties mode (default: the strictest, which most decision tests exercise).
  * @returns {Promise<Harness>} The harness.
@@ -89,6 +89,7 @@ export async function createHarness({
   adjustStages = (s) => s,
   separationOfDuties = /** @type {const} */ ('editors-and-submitters'),
   dataPolicy = undefined,
+  publicBaseUrl = undefined,
 } = {}) {
   const db = await createTestDatabase();
   const dir = await mkdtemp(join(tmpdir(), 'workflow-content-'));
@@ -102,6 +103,7 @@ export async function createHarness({
     separationOfDuties,
     permissions,
     dataPolicy,
+    publicBaseUrl,
   });
   /** Tables a test may count; the name is checked so no other text reaches the SQL. */
   const countable = new Set(['decisions', 'audit_events', 'review_packages', 'artifact_versions']);
