@@ -55,11 +55,29 @@
  */
 
 /**
+ * @typedef {object} AgentRun
+ * @property {string} status Its own status.
+ * @property {string} model Model.
+ * @property {number} tokensIn Input tokens.
+ * @property {number} tokensOut Output tokens.
+ * @property {number} costUsd Cost in US dollars.
+ * @property {string | null} errorCode Why it failed.
+ */
+
+/**
  * @typedef {object} StageRunView
  * @property {string} id Stage run.
  * @property {string} stageKey Stage.
  * @property {number} attempt Attempt.
  * @property {string} state State.
+ * @property {{ id: string, stepKey: string, stepType: string, cycle: number, state: string }[]} steps
+ *   Steps of every cycle.
+ * @property {{ id: string, packageId: string, approverRole: string, state: string }[]} gates Gates.
+ * @property {{ id: string, type: string, title: string, latestVersionId: string | null, latestNumber: number | null }[]} artifacts
+ *   Artifacts with their latest version.
+ * @property {{ id: string, packageHash: string, status: string, versionIds: string[] }[]} packages
+ *   Review packages.
+ * @property {{ status: string, latestRun: AgentRun | null } | null} agent The stage agent's status.
  */
 
 /**
@@ -70,6 +88,37 @@
  * @property {string} status Status.
  * @property {string} currentStageKey Current stage.
  * @property {StageRunView[]} stageRuns Stage runs, oldest first.
+ */
+
+/**
+ * @typedef {object} VersionSummary
+ * @property {string} id Version.
+ * @property {string} artifactId Artifact.
+ * @property {number} number Number within the artifact.
+ * @property {string} contentHash SHA-256 of the content.
+ * @property {string} format `markdown`, `text` or `json`.
+ * @property {'user' | 'agent'} createdByType Person or agent.
+ * @property {string} createdById Author ID.
+ * @property {string | null} createdByName Author's name, when known.
+ * @property {string} createdAt ISO timestamp.
+ */
+
+/** @typedef {VersionSummary & { content: string }} Version */
+
+/**
+ * @typedef {object} VersionHistory
+ * @property {string} artifactId Artifact.
+ * @property {string} type Artifact type.
+ * @property {string} title Artifact title.
+ * @property {string} initiativeId Its Initiative.
+ * @property {VersionSummary[]} versions Oldest first.
+ */
+
+/**
+ * @typedef {object} VersionDiff
+ * @property {{ id: string, number: number }} from Compared from.
+ * @property {{ id: string, number: number }} to Compared to.
+ * @property {{ change: 'same' | 'added' | 'removed', text: string }[]} parts Line diff.
  */
 
 export {};

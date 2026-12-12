@@ -1,6 +1,7 @@
 // @ts-check
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NotAuthorisedError, NotFoundError, ValidationError } from '../../src/errors/index.js';
+import { createAuthService } from '../../src/auth/index.js';
 import { createAgentRunStore } from '../../src/initiatives/index.js';
 import { agentStatus } from '../../src/initiatives/queries.js';
 import {
@@ -209,6 +210,31 @@ describe('version history and diff', () => {
       sourceVersionIds: [one.id],
     });
     expect(history.versions[0]).not.toHaveProperty('content');
+  });
+
+  it('names authors who signed in, and says which artifact the history is of', async () => {
+    const id = await raise();
+    const { artifactId } = await nfrsOf(id);
+    const auth = createAuthService({
+      pool: harness.db.pool,
+      lifetimes: { idleMs: 60_000, maxMs: 120_000 },
+    });
+    const { user } = await auth.signIn(
+      { subject: 'dev:named', email: 'named@example.com', displayName: 'Named Person' },
+      ['contributor'],
+      'dev',
+    );
+    const named = withRoles({ type: 'user', id: user.id }, ['contributor']);
+    const version = await harness.service.saveVersion(artifactId, { content: 'x' }, named);
+    await harness.service.saveVersion(artifactId, { content: 'y' }, AUTHOR);
+
+    const history = await harness.service.listVersions(artifactId, READER);
+    const read = await harness.service.getVersion(version.id, READER);
+
+    expect(history).toMatchObject({ artifactId, type: 'nfrs', initiativeId: id });
+    expect(history.title).toEqual(expect.any(String));
+    expect(history.versions.map((v) => v.createdByName)).toEqual(['Named Person', null]);
+    expect(read.createdByName).toBe('Named Person');
   });
 
   it('refuses the history of an unknown artifact with 404', async () => {

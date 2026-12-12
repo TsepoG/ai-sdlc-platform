@@ -115,20 +115,26 @@ export async function insertVersion(tx, deps, actor, version) {
  * Read a version and its content.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {string} versionId Version ID.
- * @returns {Promise<VersionView & { content: string }>} The version with its content.
+ * @returns {Promise<VersionView & { content: string, createdByName: string | null }>} The version
+ *   with its content and its author's name.
  * @throws {NotFoundError} When the version does not exist.
  */
 export async function getVersion(deps, versionId) {
   const { rows } = await deps.pool.query(
-    `SELECT id, artifact_id, number, content_key, content_hash, format, created_by_type,
-       created_by_id, source_version_ids, created_at
-     FROM artifact_versions WHERE id = $1`,
+    `SELECT v.id, v.artifact_id, v.number, v.content_key, v.content_hash, v.format,
+       v.created_by_type, v.created_by_id, v.source_version_ids, v.created_at,
+       ${AUTHOR_NAME} AS created_by_name
+     FROM artifact_versions v WHERE v.id = $1`,
     [versionId],
   );
   if (rows.length === 0) {
     throw new NotFoundError('Version not found');
   }
-  return { ...toVersionView(rows[0]), content: await deps.contentStore.get(rows[0].content_key) };
+  return {
+    ...toVersionView(rows[0]),
+    createdByName: rows[0].created_by_name,
+    content: await deps.contentStore.get(rows[0].content_key),
+  };
 }
 
 /**
@@ -183,6 +189,13 @@ async function assertSourcesBelong(tx, initiativeId, sourceVersionIds) {
  * @property {string[]} source_version_ids Sources.
  * @property {Date} created_at Created at.
  */
+
+/**
+ * SQL for the display name of a version's author (`v`), when a signed-in user wrote it; null for
+ * an agent or someone who never signed in (dev headers).
+ */
+export const AUTHOR_NAME = `(SELECT u.display_name FROM users u
+  WHERE v.created_by_type = 'user' AND u.id::text = v.created_by_id)`;
 
 /**
  * Map a version row to its view.

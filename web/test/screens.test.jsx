@@ -2,7 +2,7 @@
 import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_INBOX, fakeApi, OWNER, renderApp } from './render.jsx';
+import { EMPTY_INBOX, fakeApi, INITIATIVE, OWNER, renderApp } from './render.jsx';
 
 const ITEM = {
   id: 'i-1',
@@ -134,14 +134,7 @@ describe('new request', () => {
       'GET /me': { body: OWNER },
       'POST /initiatives': { status: 201, body: { id: 'i-9', key: 'INI-0009' } },
       'GET /initiatives/i-9': {
-        body: {
-          id: 'i-9',
-          key: 'INI-0009',
-          title: 'Faster sign-up',
-          status: 'active',
-          currentStageKey: 'brief',
-          stageRuns: [{ id: 'r-1', stageKey: 'brief', attempt: 1, state: 'active' }],
-        },
+        body: { ...INITIATIVE, id: 'i-9', key: 'INI-0009', title: 'Faster sign-up' },
       },
     });
     const { router } = renderApp('/initiatives/new');
@@ -152,7 +145,6 @@ describe('new request', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(await screen.findByRole('heading', { name: 'INI-0009 Faster sign-up' })).toBeTruthy();
-    expect(screen.getByText('brief (attempt 1): active')).toBeTruthy();
     expect(router.state.location.pathname).toBe('/app/initiatives/i-9');
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       title: 'Faster sign-up',

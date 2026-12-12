@@ -69,3 +69,47 @@ export function renderApp(path) {
   render(<RouterProvider router={router} />);
   return { router };
 }
+
+/** A Brief stage run with one drafted output, one waiting for a draft, and a package at its gate. */
+export const BRIEF_RUN = {
+  id: 'r-1',
+  stageKey: 'brief',
+  attempt: 1,
+  state: 'active',
+  steps: [
+    { id: 's-1', stepKey: 'draft-brief', stepType: 'work', cycle: 1, state: 'done' },
+    { id: 's-2', stepKey: 'epic-approval', stepType: 'gate', cycle: 1, state: 'waiting' },
+  ],
+  gates: [
+    { id: 'g-1', packageId: 'p-1', approverRole: 'product-owner', state: 'open', dueAt: null },
+  ],
+  artifacts: [
+    { id: 'a-1', type: 'nfrs', title: 'NFRs', latestVersionId: 'v-2', latestNumber: 2 },
+    { id: 'a-2', type: 'epics', title: 'Epics', latestVersionId: null, latestNumber: null },
+  ],
+  packages: [{ id: 'p-1', packageHash: 'ab'.repeat(32), status: 'submitted', versionIds: ['v-2'] }],
+  agent: {
+    status: 'succeeded',
+    latestRun: {
+      status: 'succeeded',
+      provider: 'stub',
+      model: 'stub-model',
+      tokensIn: 100,
+      tokensOut: 50,
+      costUsd: 0.0012,
+      errorCode: null,
+      createdAt: '2026-12-01T10:00:00.000Z',
+    },
+  },
+};
+
+/** An Initiative at its Brief gate. */
+export const INITIATIVE = {
+  id: 'i-1',
+  key: 'INI-0001',
+  title: 'Synthetic',
+  status: 'active',
+  currentStageKey: 'brief',
+  flags: {},
+  stageRuns: [BRIEF_RUN],
+};
