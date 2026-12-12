@@ -175,6 +175,17 @@ describe.each(/** @type {const} */ (['cognito', 'other']))(
       await env.app.close();
     });
 
+    // What the deploy smoke test checks on dev: a browser's same-origin request with no session
+    // is refused by sign-in (401); one that says nothing about its origin by the CSRF check (403).
+    it.each([
+      ['with its Origin, by sign-in', { origin: BASE }, 401],
+      ['without Origin, by the CSRF check', {}, 403],
+    ])('refuses a workflow call with no session %s', async (_, headers, status) => {
+      const response = await env.app.inject({ method: 'POST', url: '/initiatives', headers });
+
+      expect(response.statusCode).toBe(status);
+    });
+
     it('tells the web app to sign in through the provider', async () => {
       const response = await env.app.inject({ method: 'GET', url: '/auth/methods' });
 
