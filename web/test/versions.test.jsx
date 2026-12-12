@@ -31,6 +31,7 @@ const HISTORY = {
   type: 'nfrs',
   title: 'NFRs',
   initiativeId: 'i-1',
+  canEdit: true,
   versions: [V1, V2],
 };
 const CONTENT = '# NFRs\n\n- **Fast**\n\n<script>alert(1)</script><b>raw</b>\n';
@@ -50,7 +51,7 @@ describe('Initiative page', () => {
       '/app/versions/v-2',
     );
     expect(run.getByText('no version yet')).toBeTruthy();
-    expect(run.getByText(/Package/).textContent).toBe(
+    expect(run.getByText(/^Package/, { selector: 'li' }).textContent).toBe(
       'Package abababababab: submitted · gate for product-owner: open',
     );
   });
@@ -123,6 +124,19 @@ describe('version page', () => {
     expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toBe(
       '/app/versions/v-2/edit',
     );
+  });
+
+  it('offers no Edit link to people who may not save a version', async () => {
+    fakeApi({
+      'GET /me': { body: OWNER },
+      'GET /versions/v-2': { body: { ...V2, content: CONTENT } },
+      'GET /artifacts/a-1/versions': { body: { ...HISTORY, canEdit: false } },
+    });
+    renderApp('/versions/v-2');
+
+    await screen.findByRole('link', { name: 'Back to the Initiative' });
+
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
   });
 
   it('shows text as it is, and an author with no name by ID', async () => {

@@ -44,7 +44,7 @@ function VersionWithHistory({ version }) {
             <Link to={`/initiatives/${history.initiativeId}`}>Back to the Initiative</Link> ·{' '}
           </>
         )}
-        <Link to={`/versions/${version.id}/edit`}>Edit</Link>
+        {history?.canEdit === true ? <Link to={`/versions/${version.id}/edit`}>Edit</Link> : null}
       </p>
       <Content content={version.content} format={version.format} />
       <Status load={load} />

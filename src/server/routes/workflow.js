@@ -48,6 +48,9 @@ export async function workflowRoutes(app, { workflow, identify }) {
 
   app.get('/me/inbox', async (request) => workflow.getInbox(await who(request)));
 
+  // What the caller's roles allow anywhere, so the web app can hide what they cannot do.
+  app.get('/me/permissions', async (request) => workflow.permissionsFor(await who(request)));
+
   app.get('/artifacts/:id/versions', async (request) => {
     const principal = await who(request);
     return workflow.listVersions(parseInput(idParams, request.params).id, principal);
