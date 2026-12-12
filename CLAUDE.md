@@ -35,8 +35,8 @@ stop and ask rather than choosing.
 
 ## Current state
 
-- **Phase:** 04 — SSO and web app is next (see `docs/phases/ROADMAP.md`);
-  its phase file isn't written yet.
+- **Phase:** 04 — sign-in and web app, in review as stacked PRs #21–#31
+  (`docs/phases/04-sign-in-and-web-app.md`). Phase 05 is next.
 - **MVP target:** core platform + basic Brief agent, signed off around
   12 February 2027.
 - **Phase 00 is done.** The pipeline deployed platform dev successfully.
@@ -58,8 +58,10 @@ stop and ask rather than choosing.
   put the key in `ai-sdlc-platform/platform-dev/anthropic-api-key`.
 - **Platform dev is running** (`PLATFORM_DEPLOY_ENABLED=true`): merges to
   `main` deploy it, and the deploy smoke test checks `/health`, `/ready`,
-  `/stages` and that the workflow routes return 404. RDS adds roughly
-  $15–30/month. To pause it again, set `PLATFORM_DEPLOY_ENABLED=false` and
+  `/stages`, that workflow routes return 401 without a session, that
+  `/auth/login` redirects to Cognito, and that `/app/` serves the web app.
+  From Phase 04, dev runs `AUTH_MODE=oidc` with the workflow API on. RDS
+  adds roughly $15–30/month. To pause it again, set `PLATFORM_DEPLOY_ENABLED=false` and
   destroy the platform stack (the database is destroyed with it in dev).
 - **Settled:**
   - API framework: Fastify (ADR 0002, accepted).
@@ -76,6 +78,9 @@ stop and ask rather than choosing.
     in a deployed environment is a Phase 05 decision that needs security
     sign-off. The key lives in the long-lived `ai-sdlc-platform-secrets-<env>`
     stack.
+  - Sign-in: OIDC through a Cognito user pool for now (ADR 0007), TOTP MFA
+    required, server-side sessions; the web app is served by the API under
+    `/app/` (ADR 0008). Permissions are `config/permissions.yaml`.
   - Separation of duties is a setting, `SEPARATION_OF_DUTIES`
     (`off` | `editors` | `editors-and-submitters`), default `off` for now
     (owner's decision, ADR 0006). The role check always applies, and the
@@ -164,6 +169,7 @@ docs/
 ## Open questions (don't resolve these yourself)
 
 - Model provider route: Anthropic API directly, or Claude via Amazon Bedrock.
-- IdP for SSO and the group-to-role mapping.
+- Company IdP for SSO. Cognito is the provider for now (ADR 0007); the
+  group-to-role mapping is `ROLE_GROUP_MAP`, one group per role.
 - Durable workflow engine for the Build slice: Step Functions or Temporal
   (ADR 0004 defers it; the MVP keeps workflow state in PostgreSQL).
