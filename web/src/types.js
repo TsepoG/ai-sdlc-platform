@@ -135,3 +135,46 @@ export {};
  * @property {boolean} externalModel Whether drafts go to an external model.
  * @property {boolean} dataConfirmationRequired Whether a new request needs the data confirmation.
  */
+
+/**
+ * @typedef {object} TimelineEvent
+ * @property {string} seq Position in the audit chain.
+ * @property {string} id Event ID.
+ * @property {string} occurredAt ISO timestamp.
+ * @property {'user' | 'agent' | 'system'} actorType Who acted.
+ * @property {string} actorId Their ID.
+ * @property {string | null} actorName A signed-in person's display name.
+ * @property {string} action What happened, e.g. `decision.recorded`.
+ * @property {string} entityType Kind of record.
+ * @property {string} entityId Its ID.
+ * @property {Record<string, unknown>} data Details.
+ * @property {string} prevHash Previous event's hash.
+ * @property {string} hash This event's hash.
+ */
+
+/**
+ * @typedef {object} TimelinePage
+ * @property {TimelineEvent[]} events Newest first.
+ * @property {string | null} nextBefore Cursor for the next (older) page.
+ */
+
+/**
+ * @typedef {{ ok: true, checked: number } | { ok: false, checked: number, firstBreak: { seq: string, id: string | null, reason: string } }} ChainVerification
+ */
+
+/**
+ * @typedef {object} AgentRunDetails
+ * @property {string} id Agent run.
+ * @property {string} stageKey Stage.
+ * @property {number} attempt Attempt.
+ * @property {string} status Status.
+ * @property {string} provider Provider.
+ * @property {string} model Model.
+ * @property {string} templateVersion Template version.
+ * @property {number | null} tokensIn Input tokens.
+ * @property {number | null} tokensOut Output tokens.
+ * @property {number | null} costUsd Cost in US dollars.
+ * @property {number | null} durationMs Duration.
+ * @property {string | null} errorCode Why it failed.
+ * @property {string} createdAt ISO timestamp.
+ */

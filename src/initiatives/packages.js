@@ -75,6 +75,7 @@ export async function submitPackage(deps, stageRunId, versionIds, actor) {
       initiative.id,
       {
         stageRunId,
+        stageKey: stage.key,
         packageHash: pkg.package_hash,
         versionIds,
       },

@@ -297,6 +297,7 @@ describe('the separation-of-duties setting', () => {
 
     expect(result.move.kind).toBe('stage_approved');
     expect(await decisionAudit()).toMatchObject({
+      stageKey: 'brief',
       separationOfDuties: 'off',
       deciderEdited: true,
       deciderSubmitted: true,
