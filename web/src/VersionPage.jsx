@@ -69,7 +69,7 @@ function History({ history, current }) {
   /** @param {import('react').FormEvent<HTMLFormElement>} event Submit. */
   const compare = (event) => {
     event.preventDefault();
-    navigate(`/versions/${from}/compare/${to}`);
+    void navigate(`/versions/${from}/compare/${to}`);
   };
   /**
    * The version choices for one side of the comparison.
