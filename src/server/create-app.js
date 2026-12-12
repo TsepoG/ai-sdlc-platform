@@ -97,6 +97,20 @@ async function loadPermissions(file, stages) {
 }
 
 /**
+ * The data policy the workflow enforces (ADR 0009): with synthetic data and the external model
+ * switched on, every new request needs the person's confirmation. It follows the switch, not
+ * whether the key is usable, so it never depends on the secret's value.
+ * @param {import('../config/index.js').Config} config Configuration.
+ * @returns {import('../initiatives/index.js').DataPolicy} The policy.
+ */
+export function dataPolicyOf(config) {
+  return Object.freeze({
+    dataClass: config.dataClass,
+    confirmationRequired: config.dataClass === 'synthetic' && config.ai.allowExternalModel,
+  });
+}
+
+/**
  * Prepare everything the service needs, in order, failing fast: stage config and permission
  * matrix, database
  * connection and migrations (applied before the server listens), the session clean-up job,
@@ -134,6 +148,7 @@ export async function createApp(deps) {
     contentStore,
     separationOfDuties: config.separationOfDuties,
     permissions,
+    dataPolicy: dataPolicyOf(config),
   });
   const lifetimes = { idleMs: config.auth.sessionIdleMs, maxMs: config.auth.sessionMaxMs };
   const auth = createAuthService({ pool, lifetimes });

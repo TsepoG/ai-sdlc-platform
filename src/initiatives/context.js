@@ -28,6 +28,15 @@ import { NotFoundError } from '../errors/index.js';
  * @property {ReadonlyArray<StageDefinition>} stages Loaded, validated stage configuration.
  * @property {ContentStore} contentStore Where version content lives.
  * @property {() => Date} now Clock.
+ * @property {DataPolicy} [dataPolicy] What data the environment may hold, and whether creating a
+ *   request needs the person's confirmation (default: synthetic, no confirmation).
+ */
+
+/**
+ * @typedef {object} DataPolicy
+ * @property {'synthetic' | 'live'} dataClass What data the environment may hold (ADR 0009).
+ * @property {boolean} confirmationRequired Whether a new request must carry `dataConfirmed: true`:
+ *   synthetic data with the external model on.
  */
 
 /**

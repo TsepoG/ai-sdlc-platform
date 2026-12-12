@@ -22,6 +22,7 @@ import { getVersion, saveVersion } from './versions.js';
 /** @typedef {import('./context.js').Actor} Actor */
 /** @typedef {import('./context.js').Principal} Principal */
 /** @typedef {import('./context.js').WorkflowDeps} WorkflowDeps */
+/** @typedef {import('./context.js').DataPolicy} DataPolicy */
 /** @typedef {import('./create.js').CreateInitiativeInput} CreateInitiativeInput */
 /** @typedef {import('./versions.js').SaveVersionInput} SaveVersionInput */
 /** @typedef {import('./versions.js').VersionView} VersionView */
@@ -100,8 +101,9 @@ import { getVersion, saveVersion } from './versions.js';
  * Create the workflow service: every operation checks the permission matrix, loads state, asks
  * the Phase 01 rules what happens, and writes the result with its audit events in one
  * transaction.
- * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, permissions: import('../workflow/index.js').PermissionMatrix, now?: () => Date }} deps
- *   Pool, loaded stages, content store, separation-of-duties mode, permission matrix and clock.
+ * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, permissions: import('../workflow/index.js').PermissionMatrix, dataPolicy?: import('./context.js').DataPolicy, now?: () => Date }} deps
+ *   Pool, loaded stages, content store, separation-of-duties mode, permission matrix, data policy
+ *   and clock.
  * @returns {WorkflowService} The workflow service.
  */
 export function createWorkflowService({
@@ -110,9 +112,18 @@ export function createWorkflowService({
   contentStore,
   separationOfDuties,
   permissions,
+  dataPolicy,
   now = () => new Date(),
 }) {
-  return bindService({ pool, stages, contentStore, separationOfDuties, permissions, now });
+  return bindService({
+    pool,
+    stages,
+    contentStore,
+    separationOfDuties,
+    permissions,
+    dataPolicy,
+    now,
+  });
 }
 
 /**

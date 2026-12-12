@@ -37,6 +37,7 @@ export const testConfig = {
     oidc: undefined,
   },
   separationOfDuties: 'off',
+  dataClass: 'synthetic',
   worker: {
     enabled: false,
     pollIntervalMs: 1000,

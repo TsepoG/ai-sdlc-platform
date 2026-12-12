@@ -77,6 +77,16 @@ describe('workflow routes', () => {
     state.initiativeId = response.json().id;
   });
 
+  it('refuses a dataConfirmed that is not a boolean (400)', async () => {
+    const response = await send('POST', '/initiatives', AUTHOR, {
+      title: 'Synthetic',
+      request: 'A synthetic request.',
+      dataConfirmed: 'yes',
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+
   it('reads the Initiative', async () => {
     const response = await send('GET', `/initiatives/${state.initiativeId}`, AUTHOR);
 
