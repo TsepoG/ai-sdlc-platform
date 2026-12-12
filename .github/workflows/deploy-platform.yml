@@ -43,6 +43,8 @@ jobs:
       PLATFORM_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'platform-dev' }}
       # For workflow_run, github.sha is the default branch tip, not the commit CI validated.
       COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      # Who the CloudWatch alarms email; a repository variable, so no address is in the repo.
+      ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -105,6 +107,7 @@ jobs:
         run: >-
           npx cdk deploy "ai-sdlc-platform-${PLATFORM_ENV}"
           -c "platformEnv=${PLATFORM_ENV}" -c "imageTag=${COMMIT_SHA}" -c requireDomain=true
+          -c "alarmEmail=${ALARM_EMAIL}"
           --require-approval never --outputs-file cdk-outputs.json
 
       # requireDomain=true: every deploy synthesises with the domain from infra/cdk.json, so the

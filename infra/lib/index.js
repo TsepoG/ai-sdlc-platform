@@ -1,4 +1,5 @@
 // @ts-check
+export { ALARM_LOG_PATTERNS, createAlarms, looksLikeEmail } from './alarms.js';
 export { createApp } from './create-app.js';
 export { HOST_LABELS, readDomain, REQUIRE_DOMAIN_CONTEXT } from './domain.js';
 export { GithubOidcStack, allowedSubjects } from './github-oidc-stack.js';
