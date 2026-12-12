@@ -40,6 +40,26 @@ function emptySections(brief) {
 }
 
 const MAX_EPICS = 12;
+/** "We believe … for … will … measured by …", in that order, case ignored. */
+const HYPOTHESIS_PARTS = ['we believe', ' for ', ' will ', 'measured by'];
+
+/**
+ * Whether a hypothesis statement has the testable shape.
+ * @param {string} statement Statement.
+ * @returns {boolean} True when every part appears, in order.
+ */
+function testable(statement) {
+  const text = statement.toLowerCase();
+  let from = 0;
+  for (const part of HYPOTHESIS_PARTS) {
+    const at = text.indexOf(part, from);
+    if (at === -1) {
+      return false;
+    }
+    from = at + part.length;
+  }
+  return true;
+}
 const categories = new Set(NFR_CATEGORIES);
 
 /** @type {Readonly<Record<string, (brief: BriefOutput) => CheckResult>>} */
@@ -65,8 +85,16 @@ const CHECKS = Object.freeze({
       ? { passed: true }
       : { passed: false, detail: `${incomplete} NFRs without a category or requirement` };
   },
+  'hypothesis-testable': (brief) => {
+    const statement =
+      'statement' in brief.featureHypothesis ? brief.featureHypothesis.statement : '';
+    return testable(statement)
+      ? { passed: true }
+      : { passed: false, detail: 'no "We believe … for … will … measured by …" statement' };
+  },
   'assumptions-listed': (brief) => {
-    const assumed = [...brief.userJourneys, ...brief.nfrs, ...brief.epics].filter(
+    const rules = 'businessRules' in brief ? brief.businessRules : [];
+    const assumed = [...brief.userJourneys, ...rules, ...brief.nfrs, ...brief.epics].filter(
       (item) => item.source === 'assumed',
     ).length;
     const listed = brief.assumptions.filter(filled).length;

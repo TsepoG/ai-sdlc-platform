@@ -5,7 +5,6 @@ import { AgentRunError } from '../../errors/index.js';
 import { buildBriefMessages } from './prompt.js';
 import { renderBrief } from './render.js';
 import { checkBrief } from './rubric.js';
-import { briefOutputSchema } from './schema.js';
 
 /** @import { CompletionResult, DraftResult, StageAgent } from '../../ai/index.js' */
 /** @import { BriefOutput } from './schema.js' */
@@ -14,7 +13,14 @@ import { briefOutputSchema } from './schema.js';
 export { BRIEF_CHECK_IDS, checkBrief } from './rubric.js';
 export { buildBriefMessages, escapeData } from './prompt.js';
 export { renderBrief } from './render.js';
-export { briefJsonSchema, briefOutputSchema, NFR_CATEGORIES } from './schema.js';
+export {
+  BRIEF_OUTPUT_SCHEMAS,
+  briefJsonSchema,
+  briefOutputSchema,
+  briefOutputSchemaV1,
+  NFR_CATEGORIES,
+} from './schema.js';
+export { loadOrganisationContext } from './context.js';
 export { BRIEF_TEMPLATE_VERSION, loadBriefTemplate } from './template.js';
 
 /** The agent key Brief's stage configuration names. */
@@ -25,14 +31,15 @@ export const BRIEF_AGENT_VERSION = '1.0.0';
 export const BRIEF_MAX_TOKENS = 16_000;
 
 /**
- * The Brief in a model result, checked against the schema.
+ * The Brief in a model result, checked against the template's schema.
  * @param {CompletionResult} result Model result.
+ * @param {Readonly<BriefTemplate>} template Template the Brief was drafted with.
  * @returns {BriefOutput} The Brief.
  * @throws {AgentRunError} When the result holds no Brief of the right shape (worth one retry).
  */
-function parseBrief(result) {
+function parseBrief(result, template) {
   const block = result.content.find((each) => each.type === 'json');
-  const parsed = briefOutputSchema.safeParse(block?.value);
+  const parsed = template.parser.safeParse(block?.value);
   if (!parsed.success) {
     throw new AgentRunError('The model did not return a Brief of the required shape', {
       reason: 'invalid_draft',
@@ -45,9 +52,11 @@ function parseBrief(result) {
 /**
  * Create the Brief agent.
  * @param {Readonly<BriefTemplate>} template Loaded template.
+ * @param {import('./context.js').OrganisationContext} [organisation] Where the organisation is and
+ *   which regulations apply, passed to the model as data (from `config/context.yaml`).
  * @returns {StageAgent} The agent.
  */
-export function createBriefAgent(template) {
+export function createBriefAgent(template, organisation) {
   /** Parsed Briefs by draft, for the self-check. */
   /** @type {WeakMap<DraftResult, BriefOutput>} */
   const briefs = new WeakMap();
@@ -58,11 +67,11 @@ export function createBriefAgent(template) {
     async draft(context) {
       const result = await context.callModel({
         system: template.system,
-        messages: buildBriefMessages(context),
+        messages: buildBriefMessages(context, organisation),
         outputSchema: template.outputSchema,
         maxTokens: BRIEF_MAX_TOKENS,
       });
-      const brief = parseBrief(result);
+      const brief = parseBrief(result, template);
       /** @type {DraftResult} */
       const draft = {
         artifacts: renderBrief(brief),

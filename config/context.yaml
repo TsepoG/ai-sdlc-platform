@@ -1,0 +1,6 @@
+# Organisation context for the stage agents (Phase 05, section F). Passed to the model as data so
+# NFRs name the regime that really applies. No names, clients or personal data here.
+organisation:
+  region: South Africa
+  regulations:
+    - POPIA (Protection of Personal Information Act, 2013)

@@ -9,7 +9,12 @@ import {
   createAgentRunHandler,
   createToolRegistry,
 } from '../agents/index.js';
-import { createBriefAgent, loadBriefTemplate } from '../agents/brief/index.js';
+import {
+  BRIEF_AGENT_KEY,
+  createBriefAgent,
+  loadBriefTemplate,
+  loadOrganisationContext,
+} from '../agents/brief/index.js';
 import {
   createProviderRegistry,
   createStubProvider,
@@ -101,6 +106,19 @@ function assertStagesRunnable(stages, { agents, providers, models }) {
 }
 
 /**
+ * The template version routing names for the stage an agent drafts for, or the agent's default.
+ * Found through the stage configuration, so no stage key is named here.
+ * @param {ReadonlyArray<StageDefinition>} stages Loaded stages.
+ * @param {import('../ai/index.js').Routing} routing Routing.
+ * @param {string} agentKey Agent.
+ * @returns {string | undefined} Template version, if routing names one.
+ */
+function agentTemplate(stages, routing, agentKey) {
+  const stage = stages.find((each) => each.agent === agentKey);
+  return stage === undefined ? undefined : routing.stages[stage.key]?.template;
+}
+
+/**
  * Whether external models are really used: config allows them and the key looks real. A key that
  * is still the generated placeholder means the stub, with one warning that never shows the value.
  * @param {import('../config/index.js').AiConfig} ai Model settings.
@@ -149,7 +167,10 @@ export async function createAgentSetup({ config, stages, pool, contentStore, log
   }
   const tools = createToolRegistry();
   assertAllowListsReadOnly(stages, tools);
-  const brief = createBriefAgent(await loadBriefTemplate(ai.templatesDir));
+  const brief = createBriefAgent(
+    await loadBriefTemplate(ai.templatesDir, agentTemplate(stages, routing, BRIEF_AGENT_KEY)),
+    await loadOrganisationContext(ai.contextFile),
+  );
   /** @type {ReadonlyMap<string, StageAgent>} */
   const agents = new Map([[brief.key, brief]]);
   assertStagesRunnable(stages, { agents, providers, models });

@@ -98,7 +98,11 @@ describe('parseRouting', () => {
     const routing = parseRouting(text, { BRIEF_MODEL: 'brief-model-test' });
 
     expect(Object.keys(routing.stages)).toHaveLength(7);
-    expect(routing.stages.brief).toEqual({ provider: 'anthropic', model: 'brief-model-test' });
+    expect(routing.stages.brief).toEqual({
+      provider: 'anthropic',
+      model: 'brief-model-test',
+      template: 'brief/v2',
+    });
     const others = Object.entries(routing.stages).filter(([key]) => key !== 'brief');
     for (const route of [routing.default, routing.fallback, ...others.map(([, r]) => r)]) {
       expect(route).toEqual({ provider: 'stub', model: 'stub-model' });

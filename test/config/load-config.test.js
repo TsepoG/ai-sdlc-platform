@@ -90,6 +90,7 @@ describe('loadConfig', () => {
         modelsFile: 'config/models.yaml',
         routingFile: 'config/routing.yaml',
         templatesDir: 'config/templates',
+        contextFile: 'config/context.yaml',
       },
     });
   });
@@ -442,6 +443,17 @@ describe('loadConfig', () => {
         notifier: 'teams',
         teamsWebhookUrl: 'https://example.com/hook',
       });
+    });
+
+    it('trims secrets read from files, which usually end in a newline', () => {
+      const config = loadConfig({
+        ...validEnv,
+        TEAMS_WEBHOOK_URL: 'https://example.com/hook\n',
+        ANTHROPIC_API_KEY: ' sk-ant-test-0000000000000000000000\r\n',
+      });
+
+      expect(config.notifications.teamsWebhookUrl).toBe('https://example.com/hook');
+      expect(config.ai.anthropicApiKey).toBe('sk-ant-test-0000000000000000000000');
     });
 
     it('refuses an unknown notifier', () => {

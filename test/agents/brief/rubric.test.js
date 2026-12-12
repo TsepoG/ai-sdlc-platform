@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { BRIEF_CHECK_IDS, checkBrief } from '../../../src/agents/brief/index.js';
-import { syntheticBrief } from './synthetic-brief.js';
+import { syntheticBrief, syntheticBriefV1 } from './synthetic-brief.js';
 
 /** @import { BriefOutput } from '../../../src/agents/brief/schema.js' */
 
@@ -26,6 +26,30 @@ describe('checkBrief', () => {
 
     expect(checks.map((check) => [check.id, check.description, check.passed])).toEqual(
       BRIEF_CHECK_IDS.map((id) => [id, `check ${id}`, true]),
+    );
+  });
+
+  it.each([
+    ['a complete statement', 'We believe X for shoppers will Y, measured by Z.', true],
+    ['parts out of order', 'Measured by Z, we believe X for shoppers will Y.', false],
+    ['no measure', 'We believe X for shoppers will Y.', false],
+    ['an empty statement', '', false],
+  ])('checks the hypothesis is testable: %s', (_name, statement, passed) => {
+    const brief = syntheticBrief();
+    brief.featureHypothesis.statement = statement;
+
+    expect('hypothesis-testable' in failures(brief)).toBe(!passed);
+  });
+
+  it('fails the hypothesis check for a v1 Brief, and counts assumed business rules', () => {
+    const v1 = syntheticBriefV1();
+    expect(failures(v1)['hypothesis-testable']).toBe(
+      'no "We believe … for … will … measured by …" statement',
+    );
+    const brief = { ...syntheticBrief(), assumptions: [], nfrs: [] };
+    brief.businessRules = [{ rule: 'Points expire', source: 'assumed' }];
+    expect(failures(brief)['assumptions-listed']).toBe(
+      '1 items marked assumed, no assumptions listed',
     );
   });
 

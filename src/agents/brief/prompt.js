@@ -29,13 +29,27 @@ function documentElement(role, type, content) {
 }
 
 /**
- * The user message for a Brief draft: the inputs, then, when re-drafting, the previous draft and
- * the reviewer feedback.
+ * The organisation context as one element: where it works and which regulations apply.
+ * @param {import('./context.js').OrganisationContext} organisation Context.
+ * @returns {string} The element.
+ */
+function organisationElement(organisation) {
+  const regulations = organisation.regulations
+    .map((regulation) => `<regulation>${escapeData(regulation)}</regulation>`)
+    .join('\n');
+  return `<organisation region="${escapeData(organisation.region)}">\n${regulations}\n</organisation>`;
+}
+
+/**
+ * The user message for a Brief draft: the organisation context when there is one, the inputs,
+ * then, when re-drafting, the previous draft and the reviewer feedback.
  * @param {StageContext} context Stage context.
+ * @param {import('./context.js').OrganisationContext} [organisation] Organisation context.
  * @returns {Message[]} One user message.
  */
-export function buildBriefMessages(context) {
+export function buildBriefMessages(context, organisation) {
   const parts = [
+    ...(organisation === undefined ? [] : [organisationElement(organisation)]),
     'Draft the Brief from these inputs.',
     ...context.inputs.map((input) => documentElement('input', input.type, input.content)),
   ];

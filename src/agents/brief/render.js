@@ -34,6 +34,18 @@ function assumedMark(source) {
 }
 
 /**
+ * Business rules as a list, each marked when assumed.
+ * @param {ReadonlyArray<{ rule: string, source: 'stated' | 'assumed' }>} rules Rules.
+ * @returns {string} Markdown.
+ */
+function businessRules(rules) {
+  const items = rules
+    .filter((rule) => line(rule.rule).length > 0)
+    .map((rule) => `- ${line(rule.rule)}${assumedMark(rule.source)}`);
+  return items.length === 0 ? '_None._' : items.join('\n');
+}
+
+/**
  * Join sections into a document ending in one newline.
  * @param {string[]} parts Sections.
  * @returns {string} Markdown.
@@ -50,10 +62,16 @@ function featureHypothesis(brief) {
   const hypothesis = brief.featureHypothesis;
   return doc([
     '# Feature hypothesis',
+    ...('statement' in hypothesis
+      ? [`## Hypothesis\n\n${line(hypothesis.statement) || '_Not given._'}`]
+      : []),
     `## Problem\n\n${line(hypothesis.problem) || '_Not given._'}`,
     `## Users\n\n${bullets(hypothesis.users)}`,
     `## Proposed solution\n\n${line(hypothesis.proposedSolution) || '_Not given._'}`,
     `## Success measures\n\n${bullets(hypothesis.successMeasures)}`,
+    ...('businessRules' in brief
+      ? [`## Business rules\n\n${businessRules(brief.businessRules)}`]
+      : []),
     `## Assumptions\n\n${bullets(brief.assumptions)}`,
   ]);
 }

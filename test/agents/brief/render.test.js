@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { renderBrief } from '../../../src/agents/brief/index.js';
-import { syntheticBrief } from './synthetic-brief.js';
+import { syntheticBrief, syntheticBriefV1 } from './synthetic-brief.js';
 
 /**
  * Rendered content by output type.
@@ -26,8 +26,31 @@ describe('renderBrief', () => {
     ]);
   });
 
-  it('renders each section', () => {
-    expect(rendered(syntheticBrief())).toEqual({
+  it('renders a v2 Brief with its hypothesis statement and business rules', () => {
+    const brief = syntheticBrief();
+    brief.businessRules.push({ rule: 'Staff cannot redeem for shoppers', source: 'assumed' });
+    brief.businessRules.push({ rule: ' ', source: 'stated' });
+
+    expect(rendered(brief)['feature-hypothesis']).toBe(
+      [
+        '# Feature hypothesis',
+        '## Hypothesis\n\nWe believe a points reminder at checkout for regular shoppers will raise redemptions, measured by points redeemed per month.',
+        '## Problem\n\nShoppers at a fictional store forget to use their points.',
+        '## Users\n\n- Regular shoppers\n- Store staff',
+        '## Proposed solution\n\nRemind shoppers of their points at checkout.',
+        '## Success measures\n\n- Points redeemed per month rises by 10%',
+        '## Business rules\n\n- Points expire after 12 months\n- Staff cannot redeem for shoppers _(assumed)_',
+        '## Assumptions\n\n- Checkout can call the points service.\n',
+      ].join('\n\n'),
+    );
+    const empty = { ...syntheticBrief(), businessRules: [] };
+    empty.featureHypothesis.statement = '';
+    expect(rendered(empty)['feature-hypothesis']).toContain('## Hypothesis\n\n_Not given._');
+    expect(rendered(empty)['feature-hypothesis']).toContain('## Business rules\n\n_None._');
+  });
+
+  it('renders a v1 Brief exactly as before', () => {
+    expect(rendered(syntheticBriefV1())).toEqual({
       'feature-hypothesis': [
         '# Feature hypothesis',
         '## Problem\n\nShoppers at a fictional store forget to use their points.',

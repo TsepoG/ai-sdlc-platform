@@ -55,6 +55,7 @@ export const testConfig = {
     modelsFile: join(import.meta.dirname, '../../config/models.yaml'),
     routingFile: join(import.meta.dirname, '../../config/routing.yaml'),
     templatesDir: join(import.meta.dirname, '../../config/templates'),
+    contextFile: join(import.meta.dirname, '../../config/context.yaml'),
   },
 };
 

@@ -2,13 +2,14 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { briefJsonSchema, briefOutputSchema } from '../../../src/agents/brief/index.js';
-import { syntheticBrief } from './synthetic-brief.js';
+import {
+  briefJsonSchema,
+  briefOutputSchema,
+  briefOutputSchemaV1,
+} from '../../../src/agents/brief/index.js';
+import { syntheticBrief, syntheticBriefV1 } from './synthetic-brief.js';
 
-const SCHEMA_FILE = join(
-  import.meta.dirname,
-  '../../../config/templates/brief/v1/output.schema.json',
-);
+const TEMPLATES = join(import.meta.dirname, '../../../config/templates');
 /** Keywords the model API's structured outputs do not accept. */
 const UNSUPPORTED = [
   'minLength',
@@ -37,10 +38,21 @@ function nodes(node) {
 }
 
 describe('Brief output schema', () => {
-  it('matches the template file exactly, so the file is what the model is sent', async () => {
-    const file = JSON.parse(await readFile(SCHEMA_FILE, 'utf8'));
+  it.each(/** @type {const} */ (['brief/v1', 'brief/v2']))(
+    'matches the %s template file exactly, so the file is what the model is sent',
+    async (version) => {
+      const file = JSON.parse(
+        await readFile(join(TEMPLATES, version, 'output.schema.json'), 'utf8'),
+      );
 
-    expect(file).toEqual(briefJsonSchema());
+      expect(file).toEqual(briefJsonSchema(version));
+    },
+  );
+
+  it('keeps v1 as it was: no statement or business rules, and a v2 Brief does not fit it', () => {
+    expect(briefOutputSchemaV1.safeParse(syntheticBriefV1()).success).toBe(true);
+    expect(briefOutputSchemaV1.safeParse(syntheticBrief()).success).toBe(false);
+    expect(briefOutputSchema.safeParse(syntheticBriefV1()).success).toBe(false);
   });
 
   it('uses only what structured outputs accept: no length or count limits, no extra keys', () => {
