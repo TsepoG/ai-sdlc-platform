@@ -323,7 +323,8 @@ dev and prod on AWS.
 ## 13. Open questions
 
 - Security sign-off: Claude via the Anthropic API, or only via Amazon Bedrock?
-- SSO: which IdP, and which groups map to which roles?
+- SSO: which company IdP? For now sign-in is Cognito (ADR 0007), one group per
+  role; moving to the company IdP needs config and infra only.
 - MVP trial approver and the 5 past requests.
 - Durable workflow engine for the Build slice (Step Functions or Temporal); deferred by ADR 0004.
 - Record-retention period for approvals and audit events.

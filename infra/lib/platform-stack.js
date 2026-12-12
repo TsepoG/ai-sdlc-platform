@@ -44,7 +44,47 @@ const CONTENT_KEY_PREFIX = 'sha256/';
  *   API key, from the long-lived secrets stack.
  * @property {import('./domain.js').DomainSettings} [domain] Domain to serve HTTPS on; without it
  *   the load balancer serves plain HTTP (synth only: deploys refuse to run without a domain).
+ * @property {SignInSettings} [identity] Who may sign in, from the identity stack. With a domain,
+ *   it turns on sign-in and the workflow API; without one, both stay off.
  */
+
+/**
+ * @typedef {object} SignInSettings
+ * @property {string} issuerUrl OpenID Connect issuer (the user pool's provider URL).
+ * @property {string} clientId App client ID.
+ * @property {import('aws-cdk-lib/aws-secretsmanager').ISecret} clientSecret The app client's
+ *   secret, injected as OIDC_CLIENT_SECRET.
+ * @property {string} signInBaseUrl Base URL of the provider's managed login domain.
+ */
+
+/** Load balancer hops in front of the service: the ALB only, so the client IP is the ALB's peer. */
+const PROXY_HOPS = 1;
+
+/**
+ * Container settings for sign-in through the identity stack's user pool, with the workflow API
+ * on behind it (ADR 0007). Cognito has no standard sign-out endpoint in its discovery document,
+ * so its `/logout` URL is passed in full, returning people to the platform's home page.
+ * @param {import('./domain.js').DomainSettings} domain Domain the service is served on.
+ * @param {SignInSettings} identity Sign-in settings.
+ * @returns {{ environment: Record<string, string>, secrets: Record<string, EcsSecret> }} Plain
+ *   settings and secrets for the container.
+ */
+export function signInSettings(domain, identity) {
+  const baseUrl = `https://${domain.host}`;
+  const logoutUri = encodeURIComponent(`${baseUrl}/`);
+  return {
+    environment: {
+      AUTH_MODE: 'oidc',
+      WORKFLOW_API_ENABLED: 'true',
+      PUBLIC_BASE_URL: baseUrl,
+      OIDC_ISSUER: identity.issuerUrl,
+      OIDC_CLIENT_ID: identity.clientId,
+      OIDC_LOGOUT_URL: `${identity.signInBaseUrl}/logout?client_id=${identity.clientId}&logout_uri=${logoutUri}`,
+      TRUST_PROXY_HOPS: String(PROXY_HOPS),
+    },
+    secrets: { OIDC_CLIENT_SECRET: EcsSecret.fromSecretsManager(identity.clientSecret) },
+  };
+}
 
 /**
  * Load balancer settings for HTTPS on the environment's host: a DNS-validated certificate, a
@@ -86,9 +126,17 @@ export class PlatformStack extends Stack {
    * @param {string} id Stack ID.
    * @param {PlatformStackProps & import('aws-cdk-lib').StackProps} props Stack settings.
    */
-  constructor(scope, id, { platformEnv, imageTag, anthropicApiKeySecret, domain, ...stackProps }) {
+  constructor(
+    scope,
+    id,
+    { platformEnv, imageTag, anthropicApiKeySecret, domain, identity, ...stackProps },
+  ) {
     super(scope, id, stackProps);
     const settings = ENV_SETTINGS[platformEnv];
+    const signIn =
+      domain === undefined || identity === undefined
+        ? { environment: {}, secrets: {} }
+        : signInSettings(domain, identity);
 
     const vpc = new Vpc(this, 'Vpc', {
       maxAzs: MAX_AZS,
@@ -156,6 +204,7 @@ export class PlatformStack extends Stack {
           // the provider route (ADR 0005); src/config refuses true here anyway.
           ALLOW_EXTERNAL_MODEL: 'false',
           BRIEF_MODEL,
+          ...signIn.environment,
         },
         // Individual fields, never the whole JSON; ECS's execution role reads them at start-up,
         // so the task role itself needs no access to the secret.
@@ -167,6 +216,7 @@ export class PlatformStack extends Stack {
           DATABASE_PASSWORD: EcsSecret.fromSecretsManager(dbSecret, 'password'),
           // Injected, but unused while ALLOW_EXTERNAL_MODEL is false (above).
           ANTHROPIC_API_KEY: EcsSecret.fromSecretsManager(anthropicApiKeySecret),
+          ...signIn.secrets,
         },
       },
     });
@@ -189,7 +239,9 @@ export class PlatformStack extends Stack {
     });
 
     if (domain === undefined) {
-      Annotations.of(this).addWarning('No domain configured: the load balancer serves plain HTTP.');
+      Annotations.of(this).addWarning(
+        'No domain configured: the load balancer serves plain HTTP, and sign-in and the workflow API are off.',
+      );
     }
     new CfnOutput(this, 'ServiceUrl', {
       value:

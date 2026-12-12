@@ -10,7 +10,7 @@ export {
   oidcClientSecretName,
   ROLE_GROUPS,
 } from './identity-stack.js';
-export { PlatformStack } from './platform-stack.js';
+export { PlatformStack, signInSettings } from './platform-stack.js';
 export { RegistryStack } from './registry-stack.js';
 export { anthropicApiKeySecretName, SecretsStack } from './secrets-stack.js';
 export * from './constants.js';
