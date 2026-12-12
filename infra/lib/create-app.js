@@ -7,6 +7,7 @@ import {
   PLACEHOLDER_IMAGE_TAG,
   PLATFORM_ENVS,
 } from './constants.js';
+import { readDomain } from './domain.js';
 import { GithubOidcStack } from './github-oidc-stack.js';
 import { PlatformStack } from './platform-stack.js';
 import { RegistryStack } from './registry-stack.js';
@@ -29,7 +30,8 @@ function contextString(app, key, fallback) {
  * region come from the deploying credentials.
  * @param {App} [app] CDK app to populate (defaults to a new one).
  * @returns {{ app: App, stacks: import('aws-cdk-lib').Stack[] }} The app and the stacks added to it.
- * @throws {Error} When `platformEnv` is not a known platform environment.
+ * @throws {Error} When `platformEnv` is not a known platform environment, or the domain settings
+ *   are malformed or required but missing.
  */
 export function createApp(app = new App()) {
   const platformEnv = contextString(app, 'platformEnv', 'platform-dev');
@@ -48,6 +50,7 @@ export function createApp(app = new App()) {
       platformEnv: env,
       imageTag: contextString(app, 'imageTag', PLACEHOLDER_IMAGE_TAG),
       anthropicApiKeySecret: secrets.anthropicApiKey,
+      domain: readDomain(app, env),
     }),
     new GithubOidcStack(app, `${APP_NAME}-github-oidc`, {
       githubSubjectPrefix: contextString(app, 'githubSubjectPrefix', DEFAULT_GITHUB_SUBJECT_PREFIX),

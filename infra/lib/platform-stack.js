@@ -1,5 +1,6 @@
 // @ts-check
-import { CfnOutput, Duration, Stack } from 'aws-cdk-lib';
+import { Annotations, CfnOutput, Duration, Stack } from 'aws-cdk-lib';
+import { Certificate, CertificateValidation } from 'aws-cdk-lib/aws-certificatemanager';
 import { Port, SubnetType, Vpc } from 'aws-cdk-lib/aws-ec2';
 import { Repository } from 'aws-cdk-lib/aws-ecr';
 import {
@@ -10,8 +11,10 @@ import {
   Secret as EcsSecret,
 } from 'aws-cdk-lib/aws-ecs';
 import { ApplicationLoadBalancedFargateService } from 'aws-cdk-lib/aws-ecs-patterns';
+import { ApplicationProtocol, SslPolicy } from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { HostedZone } from 'aws-cdk-lib/aws-route53';
 import { createArtifactBucket } from './artifact-bucket.js';
 import { createDatabase, POSTGRES_PORT } from './database.js';
 import {
@@ -39,7 +42,38 @@ const CONTENT_KEY_PREFIX = 'sha256/';
  * @property {string} imageTag Image tag (commit SHA) to run from the registry.
  * @property {import('aws-cdk-lib/aws-secretsmanager').ISecret} anthropicApiKeySecret The model
  *   API key, from the long-lived secrets stack.
+ * @property {import('./domain.js').DomainSettings} [domain] Domain to serve HTTPS on; without it
+ *   the load balancer serves plain HTTP (synth only: deploys refuse to run without a domain).
  */
+
+/**
+ * Load balancer settings for HTTPS on the environment's host: a DNS-validated certificate, a
+ * modern TLS policy, port 80 redirecting to 443, and an alias record in the hosted zone.
+ * @param {Stack} scope Stack to create the certificate in.
+ * @param {import('./domain.js').DomainSettings} domain Domain settings.
+ * @returns {Partial<import('aws-cdk-lib/aws-ecs-patterns').ApplicationLoadBalancedFargateServiceProps>}
+ *   Props for the load-balanced service.
+ */
+function httpsProps(scope, domain) {
+  // From attributes, not a lookup, so synth needs no AWS credentials.
+  const zone = HostedZone.fromHostedZoneAttributes(scope, 'Zone', {
+    hostedZoneId: domain.hostedZoneId,
+    zoneName: domain.domainName,
+  });
+  const certificate = new Certificate(scope, 'Certificate', {
+    domainName: domain.host,
+    validation: CertificateValidation.fromDns(zone),
+  });
+  return {
+    certificate,
+    protocol: ApplicationProtocol.HTTPS,
+    // TLS 1.3 and 1.2 with forward-secret ciphers only.
+    sslPolicy: SslPolicy.TLS13_RES,
+    redirectHTTP: true,
+    domainName: domain.host,
+    domainZone: zone,
+  };
+}
 
 /**
  * VPC, ECS cluster, a Fargate service behind an ALB, its PostgreSQL database and artifact bucket,
@@ -52,7 +86,7 @@ export class PlatformStack extends Stack {
    * @param {string} id Stack ID.
    * @param {PlatformStackProps & import('aws-cdk-lib').StackProps} props Stack settings.
    */
-  constructor(scope, id, { platformEnv, imageTag, anthropicApiKeySecret, ...stackProps }) {
+  constructor(scope, id, { platformEnv, imageTag, anthropicApiKeySecret, domain, ...stackProps }) {
     super(scope, id, stackProps);
     const settings = ENV_SETTINGS[platformEnv];
 
@@ -98,6 +132,7 @@ export class PlatformStack extends Stack {
       memoryLimitMiB: TASK_MEMORY_MIB,
       desiredCount: settings.desiredCount,
       publicLoadBalancer: true,
+      ...(domain === undefined ? {} : httpsProps(this, domain)),
       healthCheckGracePeriod: Duration.seconds(HEALTH_CHECK_GRACE_SECONDS),
       // Keep the old task until the new one is healthy, so a bad deploy never reduces capacity.
       minHealthyPercent: 100,
@@ -153,9 +188,15 @@ export class PlatformStack extends Stack {
       interval: Duration.seconds(HEALTH_CHECK_INTERVAL_SECONDS),
     });
 
+    if (domain === undefined) {
+      Annotations.of(this).addWarning('No domain configured: the load balancer serves plain HTTP.');
+    }
     new CfnOutput(this, 'ServiceUrl', {
-      value: `http://${this.service.loadBalancer.loadBalancerDnsName}`,
-      description: 'Public ALB URL (HTTP only; put behind SSO before real data).',
+      value:
+        domain === undefined
+          ? `http://${this.service.loadBalancer.loadBalancerDnsName}`
+          : `https://${domain.host}`,
+      description: 'Public URL of the service (HTTPS when a domain is configured).',
     });
   }
 }

@@ -67,7 +67,7 @@ jobs:
 
       - name: Deploy RegistryStack
         working-directory: infra
-        run: npx cdk deploy "ai-sdlc-platform-registry-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" --require-approval never
+        run: npx cdk deploy "ai-sdlc-platform-registry-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" -c requireDomain=true --require-approval never
 
       # aws-actions/amazon-ecr-login v2.1.7
       - id: ecr
@@ -92,22 +92,28 @@ jobs:
       # ALLOW_EXTERNAL_MODEL is false.
       - name: Deploy SecretsStack
         working-directory: infra
-        run: npx cdk deploy "ai-sdlc-platform-secrets-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" --require-approval never
+        run: npx cdk deploy "ai-sdlc-platform-secrets-${PLATFORM_ENV}" -c "platformEnv=${PLATFORM_ENV}" -c requireDomain=true --require-approval never
 
       - name: Deploy PlatformStack
         working-directory: infra
         run: >-
           npx cdk deploy "ai-sdlc-platform-${PLATFORM_ENV}"
-          -c "platformEnv=${PLATFORM_ENV}" -c "imageTag=${COMMIT_SHA}"
+          -c "platformEnv=${PLATFORM_ENV}" -c "imageTag=${COMMIT_SHA}" -c requireDomain=true
           --require-approval never --outputs-file cdk-outputs.json
 
-      - name: Smoke test /health, /ready, /stages and the workflow routes
+      # requireDomain=true: every deploy synthesises with the domain from infra/cdk.json, so the
+      # service is only ever deployed behind HTTPS.
+      - name: Smoke test HTTPS, /health, /ready, /stages and the workflow routes
         run: |
           url="$(jq -r --arg stack "ai-sdlc-platform-${PLATFORM_ENV}" '.[$stack].ServiceUrl' infra/cdk-outputs.json)"
           if [ -z "${url}" ] || [ "${url}" = "null" ]; then
             echo "::error::ServiceUrl output not found"
             exit 1
           fi
+          case "${url}" in
+            https://*) ;;
+            *) echo "::error::ServiceUrl ${url} is not HTTPS"; exit 1 ;;
+          esac
           healthy=false
           for attempt in $(seq 1 30); do
             body="$(curl -fsS --max-time 10 "${url}/health" || true)"
@@ -139,4 +145,12 @@ jobs:
             echo "::error::POST ${url}/initiatives returned ${workflow}, expected 404"
             exit 1
           fi
-          echo "Ready, 7 stages, workflow routes off."
+          # Plain HTTP must only redirect to the same host over HTTPS. curl verifies the
+          # certificate on every https:// call above (no --insecure anywhere).
+          http_url="http://${url#https://}"
+          redirect="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 "${http_url}/health")"
+          if [ "${redirect}" != "301 ${url}:443/health" ] && [ "${redirect}" != "301 ${url}/health" ]; then
+            echo "::error::GET ${http_url}/health returned '${redirect}', expected a 301 to ${url}/health"
+            exit 1
+          fi
+          echo "HTTPS with a valid certificate, HTTP redirects, ready, 7 stages, workflow routes off."
