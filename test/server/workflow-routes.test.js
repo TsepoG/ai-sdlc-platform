@@ -7,9 +7,10 @@ import { createLocalContentStore } from '../../src/content/index.js';
 import { createWorkflowService } from '../../src/initiatives/index.js';
 import { loadStages } from '../../src/stages/index.js';
 import { createTestDatabase } from '../db/test-database.js';
+import { loadRealPermissions } from '../initiatives/harness.js';
 import { buildTestServer, REAL_STAGES_DIR } from './helpers.js';
 
-const AUTHOR = { 'x-dev-user-id': 'u-author', 'x-dev-user-roles': 'contributor' };
+const AUTHOR = { 'x-dev-user-id': 'u-author', 'x-dev-user-roles': 'requester,contributor' };
 const REVIEWER = { 'x-dev-user-id': 'u-reviewer', 'x-dev-user-roles': 'product-owner' };
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -29,6 +30,7 @@ beforeAll(async () => {
     stages,
     contentStore: createLocalContentStore({ dir }),
     separationOfDuties: 'editors-and-submitters',
+    permissions: await loadRealPermissions(),
   });
   ({ app } = buildTestServer({
     stages,
@@ -195,6 +197,14 @@ describe('workflow route errors', () => {
     const response = await send('POST', '/initiatives', {}, { title: 'x', request: 'x' });
 
     expect(response.statusCode).toBe(401);
+  });
+
+  it('refuses an action the permission matrix does not give the role with 403', async () => {
+    const auditor = { 'x-dev-user-id': 'u-auditor', 'x-dev-user-roles': 'auditor' };
+    const response = await send('POST', '/initiatives', auditor, { title: 'x', request: 'x' });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.code).toBe('NOT_AUTHORISED');
   });
 
   it.each([

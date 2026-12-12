@@ -3,7 +3,7 @@
 // version → resubmit → approve. Only Brief is enabled, so the Initiative ends awaiting UX design.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyAuditChain } from '../../src/audit/index.js';
-import { activeRun, AUTHOR, createHarness, REVIEWER } from './harness.js';
+import { activeRun, AUTHOR, createHarness, READER, REVIEWER, withRoles } from './harness.js';
 
 const PRODUCT_OWNER = ['product-owner'];
 
@@ -39,7 +39,7 @@ describe('walking an Initiative through the Brief stage', () => {
     );
     initiativeId = created.id;
 
-    const view = await harness.service.getInitiative(initiativeId);
+    const view = await harness.service.getInitiative(initiativeId, READER);
     expect(created.key).toMatch(/^INI-\d{4,}$/);
     expect(view).toMatchObject({ status: 'active', currentStageKey: 'brief' });
     const [run] = view.stageRuns;
@@ -68,6 +68,7 @@ describe('walking an Initiative through the Brief stage', () => {
 
     const version = await harness.service.getVersion(
       /** @type {string} */ (request?.latestVersionId),
+      READER,
     );
 
     expect(version).toMatchObject({
@@ -104,8 +105,7 @@ describe('walking an Initiative through the Brief stage', () => {
     const result = await harness.service.decide(
       firstReview.gateRunId,
       { outcome: 'request_changes', packageHash: firstReview.packageHash, feedback: 'Add NFRs.' },
-      REVIEWER,
-      PRODUCT_OWNER,
+      withRoles(REVIEWER, PRODUCT_OWNER),
     );
 
     expect(result.move).toEqual({ kind: 'restart', stepKey: 'draft-brief' });
@@ -128,13 +128,12 @@ describe('walking an Initiative through the Brief stage', () => {
     const result = await harness.service.decide(
       /** @type {string} */ (resubmitted.gateRunId),
       { outcome: 'approve', packageHash: resubmitted.packageHash },
-      REVIEWER,
-      PRODUCT_OWNER,
+      withRoles(REVIEWER, PRODUCT_OWNER),
     );
 
     expect(version.number).toBe(2);
     expect(result.move).toEqual({ kind: 'stage_approved' });
-    const view = await harness.service.getInitiative(initiativeId);
+    const view = await harness.service.getInitiative(initiativeId, READER);
     expect(view).toMatchObject({ status: 'awaiting_stage', currentStageKey: 'ux-design' });
     expect(view.stageRuns).toHaveLength(1);
     expect(view.stageRuns[0].state).toBe('approved');
@@ -166,7 +165,7 @@ describe('walking an Initiative through the Brief stage', () => {
   });
 
   it('lists every step in the timeline, in order', async () => {
-    const timeline = await harness.service.getTimeline(initiativeId);
+    const timeline = await harness.service.getTimeline(initiativeId, READER);
 
     expect(timeline.map((event) => event.action)).toEqual([
       'initiative.created',

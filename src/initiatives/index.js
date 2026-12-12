@@ -12,11 +12,13 @@ import {
 import { createInitiative } from './create.js';
 import { decide } from './decide.js';
 import { submitPackage } from './packages.js';
+import { authorise } from './permissions.js';
 import { getInitiative, getTimeline } from './queries.js';
 import { addComment, addOpenQuestion, answerQuestion } from './questions.js';
 import { getVersion, saveVersion } from './versions.js';
 
 /** @typedef {import('./context.js').Actor} Actor */
+/** @typedef {import('./context.js').Principal} Principal */
 /** @typedef {import('./context.js').WorkflowDeps} WorkflowDeps */
 /** @typedef {import('./create.js').CreateInitiativeInput} CreateInitiativeInput */
 /** @typedef {import('./versions.js').SaveVersionInput} SaveVersionInput */
@@ -50,36 +52,38 @@ import { getVersion, saveVersion } from './versions.js';
  */
 
 /**
- * @typedef {object} WorkflowService
- * @property {(input: CreateInitiativeInput, actor: Actor) => Promise<{ id: string, key: string }>} createInitiative
+ * @typedef {object} WorkflowService Every operation takes the principal acting, and checks the
+ *   permission matrix for them before it does anything.
+ * @property {(input: CreateInitiativeInput, principal: Principal) => Promise<{ id: string, key: string }>} createInitiative
  *   Create an Initiative and start its first stage.
- * @property {(artifactId: string, input: SaveVersionInput, actor: Actor) => Promise<VersionView>} saveVersion
+ * @property {(artifactId: string, input: SaveVersionInput, principal: Principal) => Promise<VersionView>} saveVersion
  *   Save content as a new immutable version.
- * @property {(versionId: string) => Promise<VersionView & { content: string }>} getVersion
+ * @property {(versionId: string, principal: Principal) => Promise<VersionView & { content: string }>} getVersion
  *   Read a version with its content.
- * @property {(stageRunId: string, versionIds: string[], actor: Actor) => Promise<SubmittedPackage>} submitPackage
+ * @property {(stageRunId: string, versionIds: string[], principal: Principal) => Promise<SubmittedPackage>} submitPackage
  *   Submit versions for review.
- * @property {(gateRunId: string, input: DecideInput, actor: Actor, roles: ReadonlyArray<string>) => Promise<DecisionResult>} decide
- *   Decide a gate.
- * @property {(versionId: string, input: { text: string, blocking: boolean }, actor: Actor) => Promise<{ id: string }>} addOpenQuestion
+ * @property {(gateRunId: string, input: DecideInput, principal: Principal) => Promise<DecisionResult>} decide
+ *   Decide a gate: needs the gate's approver role, not a matrix entry.
+ * @property {(versionId: string, input: { text: string, blocking: boolean }, principal: Principal) => Promise<{ id: string }>} addOpenQuestion
  *   Raise an open question on a version.
- * @property {(questionId: string, input: { answer: string }, actor: Actor) => Promise<{ id: string }>} answerQuestion
+ * @property {(questionId: string, input: { answer: string }, principal: Principal) => Promise<{ id: string }>} answerQuestion
  *   Answer an open question.
- * @property {(versionId: string, input: { body: string, anchor?: Record<string, unknown> }, actor: Actor) => Promise<{ id: string }>} addComment
+ * @property {(versionId: string, input: { body: string, anchor?: Record<string, unknown> }, principal: Principal) => Promise<{ id: string }>} addComment
  *   Comment on a version.
- * @property {(initiativeId: string) => Promise<InitiativeView>} getInitiative
+ * @property {(initiativeId: string, principal: Principal) => Promise<InitiativeView>} getInitiative
  *   Read an Initiative with its stage runs.
- * @property {(initiativeId: string) => Promise<import('../audit/index.js').StoredAuditEvent[]>} getTimeline
+ * @property {(initiativeId: string, principal: Principal) => Promise<import('../audit/index.js').StoredAuditEvent[]>} getTimeline
  *   The Initiative's audit trail.
- * @property {(stageRunId: string, actor: Actor) => Promise<{ jobId: string }>} requestAgentRun
+ * @property {(stageRunId: string, principal: Principal) => Promise<{ jobId: string }>} requestAgentRun
  *   Queue the stage agent to draft again (resuming a paused drafting step).
  */
 
 /**
- * Create the workflow service: every operation loads state, asks the Phase 01 rules what
- * happens, and writes the result with its audit events in one transaction.
- * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, now?: () => Date }} deps
- *   Pool, loaded stages, content store, separation-of-duties mode and clock.
+ * Create the workflow service: every operation checks the permission matrix, loads state, asks
+ * the Phase 01 rules what happens, and writes the result with its audit events in one
+ * transaction.
+ * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, permissions: import('../workflow/index.js').PermissionMatrix, now?: () => Date }} deps
+ *   Pool, loaded stages, content store, separation-of-duties mode, permission matrix and clock.
  * @returns {WorkflowService} The workflow service.
  */
 export function createWorkflowService({
@@ -87,9 +91,10 @@ export function createWorkflowService({
   stages,
   contentStore,
   separationOfDuties,
+  permissions,
   now = () => new Date(),
 }) {
-  return bindService({ pool, stages, contentStore, separationOfDuties, now });
+  return bindService({ pool, stages, contentStore, separationOfDuties, permissions, now });
 }
 
 /**
@@ -113,23 +118,70 @@ export function createAgentRunStore({ pool, stages, contentStore, now = () => ne
 }
 
 /**
- * Bind every operation to its dependencies.
- * @param {import('./decide.js').DecideDeps} deps Dependencies.
+ * The actor of a principal, without their roles: operations record who acted, not what they held.
+ * @param {Principal} principal Principal.
+ * @returns {Actor} Their actor.
+ */
+function actorOf({ type, id }) {
+  return { type, id };
+}
+
+/**
+ * Bind every operation to its dependencies, behind its permission check.
+ * @param {import('./decide.js').DecideDeps & { permissions: import('../workflow/index.js').PermissionMatrix }} deps
+ *   Dependencies and the permission matrix.
  * @returns {WorkflowService} Bound operations.
  */
 function bindService(deps) {
+  /**
+   * Check the matrix, then run the operation.
+   * @template T
+   * @param {Principal} principal Who is acting.
+   * @param {import('../workflow/index.js').PermissionAction} action Action.
+   * @param {import('./permissions.js').PermissionTarget | undefined} target What it is aimed at.
+   * @param {() => Promise<T>} operation The operation.
+   * @returns {Promise<T>} Its result.
+   */
+  const guarded = async (principal, action, target, operation) => {
+    await authorise(deps, principal, action, target);
+    return operation();
+  };
   return {
-    createInitiative: (input, actor) => createInitiative(deps, input, actor),
-    saveVersion: (artifactId, input, actor) => saveVersion(deps, artifactId, input, actor),
-    getVersion: (versionId) => getVersion(deps, versionId),
-    submitPackage: (stageRunId, versionIds, actor) =>
-      submitPackage(deps, stageRunId, versionIds, actor),
-    decide: (gateRunId, input, actor, roles) => decide(deps, gateRunId, input, actor, roles),
-    addOpenQuestion: (versionId, input, actor) => addOpenQuestion(deps, versionId, input, actor),
-    answerQuestion: (questionId, input, actor) => answerQuestion(deps, questionId, input, actor),
-    addComment: (versionId, input, actor) => addComment(deps, versionId, input, actor),
-    getInitiative: (initiativeId) => getInitiative(deps, initiativeId),
-    getTimeline: (initiativeId) => getTimeline(deps, initiativeId),
-    requestAgentRun: (stageRunId, actor) => requestAgentRun(deps, stageRunId, actor),
+    createInitiative: (input, principal) =>
+      guarded(principal, 'initiative.create', undefined, () =>
+        createInitiative(deps, input, actorOf(principal)),
+      ),
+    saveVersion: (artifactId, input, principal) =>
+      guarded(principal, 'version.save', { artifact: artifactId }, () =>
+        saveVersion(deps, artifactId, input, actorOf(principal)),
+      ),
+    getVersion: (versionId, principal) =>
+      guarded(principal, 'read', undefined, () => getVersion(deps, versionId)),
+    submitPackage: (stageRunId, versionIds, principal) =>
+      guarded(principal, 'package.submit', { stageRun: stageRunId }, () =>
+        submitPackage(deps, stageRunId, versionIds, actorOf(principal)),
+      ),
+    decide: (gateRunId, input, principal) =>
+      decide(deps, gateRunId, input, actorOf(principal), principal.roles),
+    addOpenQuestion: (versionId, input, principal) =>
+      guarded(principal, 'question.raise', { version: versionId }, () =>
+        addOpenQuestion(deps, versionId, input, actorOf(principal)),
+      ),
+    answerQuestion: (questionId, input, principal) =>
+      guarded(principal, 'question.answer', { question: questionId }, () =>
+        answerQuestion(deps, questionId, input, actorOf(principal)),
+      ),
+    addComment: (versionId, input, principal) =>
+      guarded(principal, 'comment.add', { version: versionId }, () =>
+        addComment(deps, versionId, input, actorOf(principal)),
+      ),
+    getInitiative: (initiativeId, principal) =>
+      guarded(principal, 'read', undefined, () => getInitiative(deps, initiativeId)),
+    getTimeline: (initiativeId, principal) =>
+      guarded(principal, 'read', undefined, () => getTimeline(deps, initiativeId)),
+    requestAgentRun: (stageRunId, principal) =>
+      guarded(principal, 'agent.rerun', { stageRun: stageRunId }, () =>
+        requestAgentRun(deps, stageRunId, actorOf(principal)),
+      ),
   };
 }

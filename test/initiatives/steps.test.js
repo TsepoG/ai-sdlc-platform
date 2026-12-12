@@ -2,7 +2,14 @@
 // A gate followed by an action step, using the real Build stage on its own (its inputs are
 // ignored here): approving the PR review starts the dev deployment step.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { activeRun, AUTHOR, createHarness, draftAndSubmit, REVIEWER } from './harness.js';
+import {
+  activeRun,
+  AUTHOR,
+  createHarness,
+  draftAndSubmit,
+  REVIEWER,
+  withRoles,
+} from './harness.js';
 
 /** @type {import('./harness.js').Harness} */
 let harness;
@@ -28,8 +35,7 @@ describe('steps after a gate', () => {
     const { move } = await harness.service.decide(
       /** @type {string} */ (review.gateRunId),
       { outcome: 'approve', packageHash: review.packageHash },
-      REVIEWER,
-      ['senior-engineer'],
+      withRoles(REVIEWER, ['senior-engineer']),
     );
 
     expect(move).toEqual({ kind: 'next_step', stepKey: 'deploy-dev' });

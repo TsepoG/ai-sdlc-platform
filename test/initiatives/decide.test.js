@@ -8,16 +8,22 @@ import {
   SeparationOfDutiesError,
   StalePackageError,
 } from '../../src/errors/index.js';
-import { activeRun, AUTHOR, createHarness, draftAndSubmit, REVIEWER } from './harness.js';
+import {
+  activeRun,
+  AUTHOR,
+  createHarness,
+  draftAndSubmit,
+  READER,
+  REVIEWER,
+  withRoles,
+  worker,
+} from './harness.js';
 
 const PRODUCT_OWNER = ['product-owner'];
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
-/** @type {import('../../src/initiatives/index.js').Actor} */
-const EARLY_EDITOR = { type: 'user', id: 'u-early-editor' };
-/** @type {import('../../src/initiatives/index.js').Actor} */
-const AGENT = { type: 'agent', id: 'product-brief-agent' };
-/** @type {import('../../src/initiatives/index.js').Actor} */
-const CONTRIBUTOR = { type: 'user', id: 'u-contributor' };
+const EARLY_EDITOR = worker('u-early-editor');
+const AGENT = worker('product-brief-agent', 'agent');
+const CONTRIBUTOR = worker('u-contributor');
 
 /** @type {import('./harness.js').Harness} */
 let harness;
@@ -58,8 +64,7 @@ function decideReview(input, actor = REVIEWER, roles = PRODUCT_OWNER) {
   return harness.service.decide(
     /** @type {string} */ (review.gateRunId),
     { outcome: 'approve', packageHash: review.packageHash, ...input },
-    actor,
-    roles,
+    withRoles(actor, roles),
   );
 }
 
@@ -91,8 +96,7 @@ describe('separation of duties for agent drafts', () => {
     const result = await harness.service.decide(
       /** @type {string} */ (submitted.gateRunId),
       { outcome: 'approve', packageHash: submitted.packageHash },
-      AUTHOR,
-      PRODUCT_OWNER,
+      withRoles(AUTHOR, PRODUCT_OWNER),
     );
 
     expect(result.move.kind).toBe('stage_approved');
@@ -141,8 +145,7 @@ describe('decide refuses without writing anything', () => {
       harness.service.decide(
         /** @type {string} */ (submitted.gateRunId),
         { outcome: 'approve', packageHash: submitted.packageHash },
-        REVIEWER,
-        PRODUCT_OWNER,
+        withRoles(REVIEWER, PRODUCT_OWNER),
       ),
     ).rejects.toThrow(SeparationOfDutiesError);
     expect(await writes()).toEqual(before);
@@ -168,8 +171,7 @@ describe('decide refuses without writing anything', () => {
       harness.service.decide(
         /** @type {string} */ (submitted.gateRunId),
         { outcome: 'approve', packageHash: submitted.packageHash },
-        EARLY_EDITOR,
-        PRODUCT_OWNER,
+        withRoles(EARLY_EDITOR, PRODUCT_OWNER),
       ),
     ).rejects.toThrow(SeparationOfDutiesError);
   });
@@ -187,8 +189,7 @@ describe('decide refuses without writing anything', () => {
       harness.service.decide(
         /** @type {string} */ (submitted.gateRunId),
         { outcome: 'approve', packageHash: submitted.packageHash },
-        AUTHOR,
-        PRODUCT_OWNER,
+        withRoles(AUTHOR, PRODUCT_OWNER),
       ),
     ).rejects.toThrow(SeparationOfDutiesError);
   });
@@ -198,8 +199,7 @@ describe('decide refuses without writing anything', () => {
       harness.service.decide(
         UNKNOWN_ID,
         { outcome: 'approve', packageHash: review.packageHash },
-        REVIEWER,
-        PRODUCT_OWNER,
+        withRoles(REVIEWER, PRODUCT_OWNER),
       ),
     ).rejects.toThrow(NotFoundError);
   });
@@ -209,7 +209,7 @@ describe('decide', () => {
   it('lets exactly one of two concurrent decisions win', async () => {
     const results = await Promise.allSettled([
       decideReview({ outcome: 'approve' }),
-      decideReview({ outcome: 'request_changes' }, { type: 'user', id: 'u-reviewer-2' }),
+      decideReview({ outcome: 'request_changes' }, worker('u-reviewer-2')),
     ]);
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
@@ -228,7 +228,7 @@ describe('decide', () => {
     const result = await decideReview({ outcome: 'reject', feedback: 'Out of scope.' });
 
     expect(result.move).toEqual({ kind: 'cancelled' });
-    const view = await harness.service.getInitiative(initiativeId);
+    const view = await harness.service.getInitiative(initiativeId, READER);
     expect(view.status).toBe('cancelled');
     expect(view.stageRuns[0].state).toBe('cancelled');
     expect(view.stageRuns[0].packages[0].status).toBe('rejected');
@@ -254,7 +254,7 @@ describe('the separation-of-duties setting', () => {
   /**
    * A Brief package under a mode: `writer` saves the NFRs and `submitter` submits them.
    * @param {import('../../src/workflow/index.js').SeparationOfDutiesMode} mode Mode.
-   * @param {{ writer: import('../../src/initiatives/index.js').Actor, submitter: import('../../src/initiatives/index.js').Actor }} people
+   * @param {{ writer: import('./harness.js').Principal, submitter: import('./harness.js').Principal }} people
    *   Who writes and who submits.
    * @returns {Promise<(actor: import('../../src/initiatives/index.js').Actor, roles?: string[]) => ReturnType<import('../../src/initiatives/index.js').WorkflowService['decide']>>}
    *   Decide the package as someone.
@@ -274,8 +274,7 @@ describe('the separation-of-duties setting', () => {
       own.service.decide(
         /** @type {string} */ (submitted.gateRunId),
         { outcome: 'approve', packageHash: submitted.packageHash },
-        actor,
-        roles,
+        withRoles(actor, roles),
       );
   }
 
