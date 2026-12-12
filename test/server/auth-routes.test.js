@@ -101,6 +101,12 @@ describe('dev sign-in', () => {
     expect(old.statusCode).toBe(401);
   });
 
+  it('tells the web app to offer the dev sign-in form', async () => {
+    const response = await app.inject({ method: 'GET', url: '/auth/methods' });
+
+    expect(response.json()).toEqual({ provider: false, devSignIn: true });
+  });
+
   it('refuses a malformed sign-in', async () => {
     const { response } = await devSignIn({ ...OWNER, roles: ['Not A Role'] });
 
@@ -241,8 +247,11 @@ describe('without dev headers', () => {
     });
     const noOrigin = await plain.inject({ method: 'POST', url: '/auth/logout' });
 
+    const methods = await plain.inject({ method: 'GET', url: '/auth/methods' });
+
     expect(devRoute.statusCode).toBe(404);
     expect(noOrigin.statusCode).toBe(403);
+    expect(methods.json()).toEqual({ provider: false, devSignIn: false });
     await plain.close();
   });
 });

@@ -11,6 +11,7 @@ import { registerSecurity } from './security.js';
 import { healthRoutes } from './routes/health.js';
 import { readyRoutes } from './routes/ready.js';
 import { stagesRoutes } from './routes/stages.js';
+import { webAppRoutes } from './routes/web-app.js';
 import { workflowRoutes } from './routes/workflow.js';
 
 /**
@@ -69,11 +70,13 @@ function registerAuthRoutes(app, { config, auth, oidc, identify }) {
  *   database) there are no sessions and no auth routes.
  * @param {import('../auth/index.js').OidcClient} [deps.oidc] OpenID Connect client; required
  *   with `AUTH_MODE=oidc`.
+ * @param {string} [deps.webRoot] Absolute path of the built web app; served under `/app/` when
+ *   given.
  * @returns {AppServer} Configured Fastify instance.
  * @throws {ConfigError} When the workflow API is enabled without a workflow service, or OIDC
  *   sign-in without a sign-in service and client.
  */
-export function buildServer({ config, logger, stages, readiness, workflow, auth, oidc }) {
+export function buildServer({ config, logger, stages, readiness, workflow, auth, oidc, webRoot }) {
   const app = fastify({
     loggerInstance: logger,
     genReqId: generateRequestId,
@@ -101,6 +104,9 @@ export function buildServer({ config, logger, stages, readiness, workflow, auth,
       throw new ConfigError('The workflow API is enabled but no workflow service was provided');
     }
     app.register(workflowRoutes, { workflow, identify });
+  }
+  if (webRoot !== undefined) {
+    app.register(webAppRoutes, { root: webRoot });
   }
   return app;
 }
