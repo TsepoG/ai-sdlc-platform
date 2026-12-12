@@ -145,10 +145,18 @@ jobs:
             echo "::error::${url}/stages returned ${stages} stages, expected 7"
             exit 1
           fi
-          # The workflow API is on behind sign-in: without a session it refuses with 401.
-          workflow="$(curl -sS -o /dev/null -w '%{http_code}' -X POST --max-time 10 "${url}/initiatives")"
+          # The workflow API is on behind sign-in. A same-origin request (as the browser sends,
+          # with Origin) but no session is refused with 401.
+          workflow="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: ${url}" --max-time 10 "${url}/initiatives")"
           if [ "${workflow}" != "401" ]; then
-            echo "::error::POST ${url}/initiatives returned ${workflow}, expected 401 without a session"
+            echo "::error::POST ${url}/initiatives with Origin returned ${workflow}, expected 401 without a session"
+            exit 1
+          fi
+          # The CSRF check runs first: a state-changing request that says nothing about where it
+          # comes from (no Origin, no Sec-Fetch-Site) is refused with 403.
+          csrf="$(curl -sS -o /dev/null -w '%{http_code}' -X POST --max-time 10 "${url}/initiatives")"
+          if [ "${csrf}" != "403" ]; then
+            echo "::error::POST ${url}/initiatives without Origin returned ${csrf}, expected 403 from the CSRF check"
             exit 1
           fi
           # Sign-in starts at Cognito's authorization endpoint, returning to this host's callback.
@@ -172,4 +180,4 @@ jobs:
             echo "::error::GET ${http_url}/health returned '${redirect}', expected a 301 to ${url}/health"
             exit 1
           fi
-          echo "HTTPS with a valid certificate, HTTP redirects, ready, 7 stages, workflow API behind sign-in, Cognito sign-in, web app served."
+          echo "HTTPS with a valid certificate, HTTP redirects, ready, 7 stages, workflow API behind sign-in and the CSRF check, Cognito sign-in, web app served."
