@@ -63,6 +63,12 @@ export function createApp(app = new App()) {
       imageTag: contextString(app, 'imageTag', PLACEHOLDER_IMAGE_TAG),
       anthropicApiKeySecret: secrets.anthropicApiKey,
       domain,
+      identity: {
+        issuerUrl: identity.issuerUrl,
+        clientId: identity.client.userPoolClientId,
+        clientSecret: identity.clientSecret,
+        signInBaseUrl: identity.signInBaseUrl,
+      },
     }),
     new GithubOidcStack(app, `${APP_NAME}-github-oidc`, {
       githubSubjectPrefix: contextString(app, 'githubSubjectPrefix', DEFAULT_GITHUB_SUBJECT_PREFIX),

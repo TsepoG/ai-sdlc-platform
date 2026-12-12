@@ -2,7 +2,7 @@
 import { App } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../../infra/lib/index.js';
+import { createApp, signInSettings } from '../../infra/lib/index.js';
 
 /**
  * Build the app with context and list the stack names it contains.
@@ -80,5 +80,92 @@ describe('createApp', () => {
     expect(JSON.stringify(roles)).toContain(
       'repo:TsepoG@66557542/ai-sdlc-platform@1423470779:environment:platform-dev',
     );
+  });
+});
+
+/**
+ * The platform stack's container environment and secret names, built by the CDK app.
+ * @param {Record<string, string>} context CDK context values.
+ * @returns {{ environment: Record<string, unknown>, secrets: Record<string, unknown> }} By name.
+ */
+function containerSettings(context) {
+  const { stacks } = createApp(new App({ context }));
+  const platform = /** @type {import('aws-cdk-lib').Stack} */ (
+    stacks.find((stack) => stack.node.id === 'ai-sdlc-platform-platform-dev')
+  );
+  const [task] = Object.values(
+    Template.fromStack(platform).findResources('AWS::ECS::TaskDefinition'),
+  );
+  const [container] = task.Properties.ContainerDefinitions;
+  return {
+    environment: Object.fromEntries(
+      container.Environment.map((/** @type {{ Name: string, Value: unknown }} */ each) => [
+        each.Name,
+        each.Value,
+      ]),
+    ),
+    secrets: Object.fromEntries(
+      container.Secrets.map((/** @type {{ Name: string, ValueFrom: unknown }} */ each) => [
+        each.Name,
+        each.ValueFrom,
+      ]),
+    ),
+  };
+}
+
+describe('sign-in on platform dev', () => {
+  const DOMAIN_CONTEXT = { domainName: 'example.com', hostedZoneId: 'Z0123456789ABCDEFGHIJ' };
+
+  it('turns on OIDC sign-in and the workflow API behind the HTTPS host', () => {
+    const { environment } = containerSettings(DOMAIN_CONTEXT);
+
+    expect(environment).toMatchObject({
+      AUTH_MODE: 'oidc',
+      WORKFLOW_API_ENABLED: 'true',
+      PUBLIC_BASE_URL: 'https://dev.example.com',
+      TRUST_PROXY_HOPS: '1',
+      ALLOW_EXTERNAL_MODEL: 'false',
+    });
+    // Issuer, client ID and sign-out URL come from the identity stack.
+    for (const name of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_LOGOUT_URL']) {
+      expect(JSON.stringify(environment[name])).toContain('Fn::ImportValue');
+    }
+    expect(JSON.stringify(environment.OIDC_LOGOUT_URL)).toContain('/logout?client_id=');
+  });
+
+  it('injects the client secret from the identity stack, never as plain text', () => {
+    const { environment, secrets } = containerSettings(DOMAIN_CONTEXT);
+
+    expect(environment).not.toHaveProperty('OIDC_CLIENT_SECRET');
+    expect(JSON.stringify(secrets.OIDC_CLIENT_SECRET)).toContain('Fn::ImportValue');
+  });
+
+  it('keeps sign-in and the workflow API off without a domain', () => {
+    const { environment, secrets } = containerSettings({});
+
+    expect(environment).not.toHaveProperty('AUTH_MODE');
+    expect(environment).not.toHaveProperty('WORKFLOW_API_ENABLED');
+    expect(secrets).not.toHaveProperty('OIDC_CLIENT_SECRET');
+  });
+});
+
+describe('signInSettings', () => {
+  it('sends people back to the platform’s home page after the provider signs them out', () => {
+    const { environment } = signInSettings(
+      { domainName: 'example.com', hostedZoneId: 'Z0123456789ABCDEFGHIJ', host: 'dev.example.com' },
+      {
+        issuerUrl: 'https://cognito-idp.af-south-1.amazonaws.com/pool',
+        clientId: 'client123',
+        clientSecret: /** @type {import('aws-cdk-lib/aws-secretsmanager').ISecret} */ (
+          /** @type {unknown} */ ({})
+        ),
+        signInBaseUrl: 'https://login.example.auth.af-south-1.amazoncognito.com',
+      },
+    );
+
+    expect(environment.OIDC_LOGOUT_URL).toBe(
+      'https://login.example.auth.af-south-1.amazoncognito.com/logout?client_id=client123&logout_uri=https%3A%2F%2Fdev.example.com%2F',
+    );
+    expect(environment.OIDC_ISSUER).toBe('https://cognito-idp.af-south-1.amazonaws.com/pool');
   });
 });

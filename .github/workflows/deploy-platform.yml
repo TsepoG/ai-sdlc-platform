@@ -109,7 +109,7 @@ jobs:
 
       # requireDomain=true: every deploy synthesises with the domain from infra/cdk.json, so the
       # service is only ever deployed behind HTTPS.
-      - name: Smoke test HTTPS, /health, /ready, /stages and the workflow routes
+      - name: Smoke test HTTPS, /health, /ready, /stages, sign-in and the web app
         run: |
           url="$(jq -r --arg stack "ai-sdlc-platform-${PLATFORM_ENV}" '.[$stack].ServiceUrl' infra/cdk-outputs.json)"
           if [ -z "${url}" ] || [ "${url}" = "null" ]; then
@@ -145,10 +145,23 @@ jobs:
             echo "::error::${url}/stages returned ${stages} stages, expected 7"
             exit 1
           fi
-          # The workflow API has no SSO yet, so it must not exist on the public load balancer.
+          # The workflow API is on behind sign-in: without a session it refuses with 401.
           workflow="$(curl -sS -o /dev/null -w '%{http_code}' -X POST --max-time 10 "${url}/initiatives")"
-          if [ "${workflow}" != "404" ]; then
-            echo "::error::POST ${url}/initiatives returned ${workflow}, expected 404"
+          if [ "${workflow}" != "401" ]; then
+            echo "::error::POST ${url}/initiatives returned ${workflow}, expected 401 without a session"
+            exit 1
+          fi
+          # Sign-in starts at Cognito's authorization endpoint, returning to this host's callback.
+          login="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 "${url}/auth/login")"
+          callback="redirect_uri=$(jq -rn --arg u "${url}/auth/callback" '$u | @uri')"
+          case "${login}" in
+            "302 https://"*".amazoncognito.com/oauth2/authorize?"*"${callback}"*) ;;
+            *) echo "::error::GET ${url}/auth/login returned '${login}', expected a 302 to Cognito"; exit 1 ;;
+          esac
+          # The web app is served on the same origin.
+          app="$(curl -fsS --max-time 10 "${url}/app/")"
+          if ! echo "${app}" | grep -q '<div id="root">'; then
+            echo "::error::${url}/app/ did not serve the web app"
             exit 1
           fi
           # Plain HTTP must only redirect to the same host over HTTPS. curl verifies the
@@ -159,4 +172,4 @@ jobs:
             echo "::error::GET ${http_url}/health returned '${redirect}', expected a 301 to ${url}/health"
             exit 1
           fi
-          echo "HTTPS with a valid certificate, HTTP redirects, ready, 7 stages, workflow routes off."
+          echo "HTTPS with a valid certificate, HTTP redirects, ready, 7 stages, workflow API behind sign-in, Cognito sign-in, web app served."
