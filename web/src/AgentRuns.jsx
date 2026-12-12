@@ -1,4 +1,5 @@
 // @ts-check
+import { RateDraft } from './RateDraft.jsx';
 import { Status } from './Status.jsx';
 import { useApi } from './use-api.js';
 
@@ -7,12 +8,16 @@ const MS_PER_SECOND = 1000;
 
 /**
  * Every agent run of an Initiative: provider, model, template version, tokens, cost, duration and
- * how it ended.
+ * how it ended. Those allowed to rate drafts can rate each finished one.
  * @param {{ initiativeId: string }} props The Initiative.
  * @returns {import('react').ReactElement | null} The table, or nothing before the first run.
  */
 export function AgentRuns({ initiativeId }) {
   const load = useApi(`/initiatives/${initiativeId}/agent-runs`);
+  const permissions = useApi('/me/permissions');
+  const mayRate =
+    permissions.status === 'ready' &&
+    /** @type {Record<string, boolean>} */ (permissions.data)['draft.rate'] === true;
   if (load.status !== 'ready') {
     return <Status load={load} />;
   }
@@ -34,6 +39,7 @@ export function AgentRuns({ initiativeId }) {
             <th scope="col">Tokens</th>
             <th scope="col">Cost</th>
             <th scope="col">Duration</th>
+            {mayRate ? <th scope="col">Your rating</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -54,6 +60,13 @@ export function AgentRuns({ initiativeId }) {
               <td>
                 {run.durationMs === null ? '—' : `${(run.durationMs / MS_PER_SECOND).toFixed(1)} s`}
               </td>
+              {mayRate ? (
+                <td>
+                  {run.status === 'succeeded' ? (
+                    <RateDraft runId={run.id} current={run.myRating} />
+                  ) : null}
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>

@@ -47,7 +47,7 @@ afterAll(async () => {
 
 /**
  * Send a JSON request.
- * @param {'GET' | 'POST'} method Method.
+ * @param {'GET' | 'POST' | 'PUT'} method Method.
  * @param {string} url Path.
  * @param {Record<string, string>} headers Identity headers.
  * @param {unknown} [payload] Body.
@@ -272,6 +272,34 @@ describe('workflow routes', () => {
     expect(response.json()).toEqual({ runs: [] });
   });
 
+  it('rates a finished draft (200), refuses a bad rating (400) and a requester (403)', async () => {
+    const { rows } = await db.pool.query(
+      `INSERT INTO agent_runs (stage_run_id, agent_key, agent_version, provider, model,
+         template_version, status) VALUES ($1, 'product-brief-agent', '1', 'stub', 'stub-model',
+         'brief/v1', 'succeeded') RETURNING id`,
+      [state.stageRunId],
+    );
+    const url = `/agent-runs/${rows[0].id}/rating`;
+
+    const rated = await send('PUT', url, REVIEWER, { rating: 'useful', comment: 'Good start.' });
+    const bad = await send('PUT', url, REVIEWER, { rating: 'great' });
+    const refused = await send('PUT', url, AUTHOR, { rating: 'useful' });
+
+    expect(rated.statusCode).toBe(200);
+    expect(rated.json()).toMatchObject({ rating: 'useful', comment: 'Good start.' });
+    expect(bad.statusCode).toBe(400);
+    expect(refused.statusCode).toBe(403);
+  });
+
+  it('serves the trial summary to a product owner (200), not a requester (403)', async () => {
+    const summary = await send('GET', '/trial/summary', REVIEWER);
+    const refused = await send('GET', '/trial/summary', AUTHOR);
+
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json().totals).toMatchObject({ rated: 1, useful: 1 });
+    expect(refused.statusCode).toBe(403);
+  });
+
   it('answers an open question', async () => {
     const question = await createQuestion(state.versionId);
 
@@ -336,7 +364,12 @@ describe('workflow route errors', () => {
     ['GET', '/initiatives?page=2', undefined],
     ['GET', `/versions/${UNKNOWN_ID}/diff/not-a-uuid`, undefined],
   ])('refuses %s %s with an invalid body or id (400)', async (method, url, payload) => {
-    const response = await send(/** @type {'GET' | 'POST'} */ (method), url, AUTHOR, payload);
+    const response = await send(
+      /** @type {'GET' | 'POST' | 'PUT'} */ (method),
+      url,
+      AUTHOR,
+      payload,
+    );
 
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('VALIDATION_FAILED');
@@ -382,7 +415,7 @@ describe('when the workflow API is off', () => {
     const { app: off } = buildTestServer();
 
     const response = await off.inject({
-      method: /** @type {'GET' | 'POST'} */ (method),
+      method: /** @type {'GET' | 'POST' | 'PUT'} */ (method),
       url,
       headers: REVIEWER,
       payload: method === 'POST' ? {} : undefined,

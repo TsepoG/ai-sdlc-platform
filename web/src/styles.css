@@ -144,3 +144,9 @@ p del {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.rate-draft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}

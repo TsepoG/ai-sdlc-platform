@@ -19,6 +19,7 @@ import { getInitiative, getTimeline } from './queries.js';
 import { diffVersions, getInbox, listInitiatives, listVersions } from './read-models.js';
 import { addComment, addOpenQuestion, answerQuestion } from './questions.js';
 import { getTimelinePage, listAgentRuns, verifyTimeline } from './timeline.js';
+import { rateDraft, trialSummary } from './trial.js';
 import { getVersion, saveVersion } from './versions.js';
 
 /** @typedef {import('./context.js').Actor} Actor */
@@ -90,6 +91,10 @@ import { getVersion, saveVersion } from './versions.js';
  *   Check the audit chain, counting the Initiative's events.
  * @property {(initiativeId: string, principal: Principal) => Promise<import('./timeline.js').AgentRunDetails[]>} listAgentRuns
  *   Every agent run of the Initiative, with provider, model, template version and cost.
+ * @property {(agentRunId: string, input: { rating: import('./trial.js').DraftRatingValue, comment?: string }, principal: Principal) => Promise<import('./trial.js').DraftRating>} rateDraft
+ *   Rate an agent's draft, or change the caller's earlier rating.
+ * @property {(principal: Principal) => Promise<import('./trial.js').TrialSummary>} trialSummary
+ *   Per Initiative an agent drafted for: its rating and what approving it took.
  * @property {(stageRunId: string, principal: Principal) => Promise<{ jobId: string }>} requestAgentRun
  *   Queue the stage agent to draft again (resuming a paused drafting step).
  * @property {(page: { limit: number, offset: number }, principal: Principal) => Promise<InitiativePage>} listInitiatives
@@ -280,7 +285,13 @@ function bindService(deps) {
     verifyTimeline: (initiativeId, principal) =>
       guarded(principal, 'read', undefined, () => verifyTimeline(deps, initiativeId)),
     listAgentRuns: (initiativeId, principal) =>
-      guarded(principal, 'read', undefined, () => listAgentRuns(deps, initiativeId)),
+      guarded(principal, 'read', undefined, () => listAgentRuns(deps, initiativeId, principal.id)),
+    rateDraft: (agentRunId, input, principal) =>
+      guarded(principal, 'draft.rate', undefined, () =>
+        rateDraft(deps, actorOf(principal), agentRunId, input),
+      ),
+    trialSummary: (principal) =>
+      guarded(principal, 'trial.read', undefined, () => trialSummary(deps)),
     listInitiatives: (page, principal) =>
       guarded(principal, 'read', undefined, () => listInitiatives(deps, page)),
     getInbox: (principal) => guarded(principal, 'read', undefined, () => getInbox(deps, principal)),

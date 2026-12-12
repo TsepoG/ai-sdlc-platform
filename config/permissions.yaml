@@ -39,3 +39,9 @@ actions:
     - { role: requester }
     - { role: contributor }
     - { role: product-owner }
+  # Trial feedback (Phase 05, section E): product owners rate drafts; auditors may read the summary.
+  draft.rate:
+    - { role: product-owner }
+  trial.read:
+    - { role: product-owner }
+    - { role: auditor }
