@@ -1,7 +1,7 @@
 // @ts-check
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
-import { platformStacks } from './stacks.js';
+import { platformStacks, TEST_DOMAIN } from './stacks.js';
 
 /**
  * Synthesize a platform stack.
@@ -116,7 +116,75 @@ describe('PlatformStack', () => {
     ).not.toThrow();
   });
 
-  it('outputs the service URL', () => {
-    expect(() => synth('platform-dev').hasOutput('ServiceUrl', {})).not.toThrow();
+  it('outputs the plain HTTP load balancer URL when no domain is configured', () => {
+    const output = synth('platform-dev').findOutputs('ServiceUrl').ServiceUrl;
+
+    expect(JSON.stringify(output.Value)).toContain('http://');
+  });
+
+  it('warns when synthesised without a domain', () => {
+    const { platform } = platformStacks('platform-dev');
+
+    expect(JSON.stringify(platform.node.metadata)).toContain('serves plain HTTP');
+  });
+});
+
+describe('PlatformStack with a domain', () => {
+  const template = Template.fromStack(
+    platformStacks('platform-dev', 'abc1234', TEST_DOMAIN).platform,
+  );
+
+  it('requests a DNS-validated certificate for the dev host in the hosted zone', () => {
+    expect(() =>
+      template.hasResourceProperties('AWS::CertificateManager::Certificate', {
+        DomainName: 'dev.example.com',
+        ValidationMethod: 'DNS',
+        DomainValidationOptions: [
+          { DomainName: 'dev.example.com', HostedZoneId: 'Z0123456789ABCDEFGHIJ' },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  it('listens for HTTPS on 443 with a TLS 1.2+ policy', () => {
+    expect(() =>
+      template.hasResourceProperties('AWS::ElasticLoadBalancingV2::Listener', {
+        Port: 443,
+        Protocol: 'HTTPS',
+        SslPolicy: 'ELBSecurityPolicy-TLS13-1-2-Res-2021-06',
+      }),
+    ).not.toThrow();
+  });
+
+  it('only redirects plain HTTP on port 80 to HTTPS', () => {
+    expect(() =>
+      template.hasResourceProperties('AWS::ElasticLoadBalancingV2::Listener', {
+        Port: 80,
+        Protocol: 'HTTP',
+        DefaultActions: [
+          {
+            Type: 'redirect',
+            RedirectConfig: { Port: '443', Protocol: 'HTTPS', StatusCode: 'HTTP_301' },
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  it('points an alias record for the dev host at the load balancer', () => {
+    expect(() =>
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        Name: 'dev.example.com.',
+        Type: 'A',
+        HostedZoneId: 'Z0123456789ABCDEFGHIJ',
+        AliasTarget: Match.objectLike({ DNSName: Match.anyValue() }),
+      }),
+    ).not.toThrow();
+  });
+
+  it('outputs the HTTPS service URL', () => {
+    expect(() =>
+      template.hasOutput('ServiceUrl', { Value: 'https://dev.example.com' }),
+    ).not.toThrow();
   });
 });
