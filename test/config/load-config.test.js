@@ -66,6 +66,8 @@ describe('loadConfig', () => {
         sessionIdleMs: 7_200_000,
         sessionMaxMs: 43_200_000,
         cleanupIntervalMs: 3_600_000,
+        trustProxyHops: 0,
+        oidc: undefined,
       },
       separationOfDuties: 'off',
       worker: {
@@ -262,6 +264,98 @@ describe('loadConfig', () => {
       expect(loadConfig({ ...validEnv, PLATFORM_ENV: 'platform-prod' }).workflowApiEnabled).toBe(
         false,
       );
+    });
+  });
+
+  describe('OpenID Connect sign-in', () => {
+    const oidcEnv = {
+      ...validEnv,
+      NODE_ENV: 'production',
+      PLATFORM_ENV: 'platform-dev',
+      DATABASE_SSL: 'true',
+      AUTH_MODE: 'oidc',
+      OIDC_ISSUER: 'https://cognito-idp.af-south-1.amazonaws.com/af-south-1_SYNTHETIC',
+      OIDC_CLIENT_ID: 'client-id',
+      OIDC_CLIENT_SECRET: 'client-secret-placeholder',
+      PUBLIC_BASE_URL: 'https://dev.example.com',
+    };
+
+    it('allows the workflow API in a deployed environment only with AUTH_MODE=oidc', () => {
+      expect(loadConfig({ ...oidcEnv, WORKFLOW_API_ENABLED: 'true' }).workflowApiEnabled).toBe(
+        true,
+      );
+      expect(
+        configErrorFor({ ...oidcEnv, AUTH_MODE: 'none', WORKFLOW_API_ENABLED: 'true' }).message,
+      ).toContain(
+        'WORKFLOW_API_ENABLED: can be true in a deployed environment only with AUTH_MODE=oidc',
+      );
+    });
+
+    it('reads the provider settings with Cognito-shaped defaults', () => {
+      expect(loadConfig(oidcEnv).auth.oidc).toEqual({
+        issuer: oidcEnv.OIDC_ISSUER,
+        clientId: 'client-id',
+        clientSecret: 'client-secret-placeholder',
+        groupsClaim: 'cognito:groups',
+        roleGroupMap: {
+          requester: 'requester',
+          contributor: 'contributor',
+          'product-owner': 'product-owner',
+          auditor: 'auditor',
+          'platform-admin': 'platform-admin',
+        },
+        logoutUrl: undefined,
+      });
+    });
+
+    it('swaps to another provider with configuration only', () => {
+      const config = loadConfig({
+        ...oidcEnv,
+        OIDC_ISSUER: 'https://login.other-idp.example/oauth2/default',
+        OIDC_GROUPS_CLAIM: 'groups',
+        ROLE_GROUP_MAP: '{"Platform Product Owners":"product-owner"}',
+      });
+
+      expect(config.auth.oidc).toMatchObject({
+        issuer: 'https://login.other-idp.example/oauth2/default',
+        groupsClaim: 'groups',
+        roleGroupMap: { 'Platform Product Owners': 'product-owner' },
+      });
+    });
+
+    it.each(['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'PUBLIC_BASE_URL'])(
+      'requires %s with AUTH_MODE=oidc',
+      (name) => {
+        expect(configErrorFor({ ...oidcEnv, [name]: undefined }).message).toContain(
+          `${name}: is required when AUTH_MODE is oidc`,
+        );
+      },
+    );
+
+    it('refuses an issuer that is not https', () => {
+      expect(configErrorFor({ ...oidcEnv, OIDC_ISSUER: 'http://idp.example' }).message).toContain(
+        'OIDC_ISSUER',
+      );
+    });
+
+    it.each([
+      ['not JSON', 'product-owner=product-owner'],
+      ['a role that is not a role name', '{"Owners":"Product Owner"}'],
+      ['a list', '["product-owner"]'],
+    ])('refuses a ROLE_GROUP_MAP that is %s', (_label, value) => {
+      expect(configErrorFor({ ...oidcEnv, ROLE_GROUP_MAP: value }).message).toContain(
+        'ROLE_GROUP_MAP',
+      );
+    });
+
+    it('never echoes the client secret', () => {
+      const error = configErrorFor({ ...oidcEnv, OIDC_ISSUER: undefined });
+
+      expect(error.message).not.toContain('client-secret-placeholder');
+    });
+
+    it('reads the number of proxies to trust', () => {
+      expect(loadConfig({ ...oidcEnv, TRUST_PROXY_HOPS: '1' }).auth.trustProxyHops).toBe(1);
     });
   });
 

@@ -31,6 +31,8 @@ export const testConfig = {
     sessionIdleMs: 7_200_000,
     sessionMaxMs: 43_200_000,
     cleanupIntervalMs: 3_600_000,
+    trustProxyHops: 0,
+    oidc: undefined,
   },
   separationOfDuties: 'off',
   worker: {
@@ -77,6 +79,7 @@ export function captureLogger() {
  * @param {Partial<import('../../src/config/index.js').Config>} [options.config] Config overrides.
  * @param {import('../../src/initiatives/index.js').WorkflowService} [options.workflow] Workflow service.
  * @param {import('../../src/auth/index.js').AuthService} [options.auth] Sign-in service.
+ * @param {import('../../src/auth/index.js').OidcClient} [options.oidc] OpenID Connect client.
  * @returns {{ app: import('../../src/server/index.js').AppServer, lines: () => Record<string, unknown>[] }}
  *   The app and a reader for what it logged.
  */
@@ -86,6 +89,7 @@ export function buildTestServer({
   config = {},
   workflow,
   auth,
+  oidc,
 } = {}) {
   const { logger, lines } = captureLogger();
   const app = buildServer({
@@ -95,6 +99,7 @@ export function buildTestServer({
     readiness,
     workflow,
     auth,
+    oidc,
   });
   return { app, lines };
 }

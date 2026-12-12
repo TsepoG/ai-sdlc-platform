@@ -7,6 +7,14 @@ import { parseInput } from './workflow-schemas.js';
 export const APP_HOME = '/';
 
 const MAX_NAME = 200;
+const AUTH_REQUESTS_PER_MINUTE = 30;
+const ONE_MINUTE_MS = 60_000;
+
+/** Rate limit on every `/auth/*` route, per client address. */
+export const AUTH_RATE_LIMIT = Object.freeze({
+  max: AUTH_REQUESTS_PER_MINUTE,
+  timeWindow: ONE_MINUTE_MS,
+});
 const ROLE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** POST /auth/dev-sign-in: local and test only. */
@@ -29,8 +37,10 @@ const COOKIE_OPTIONS = /** @type {const} */ ({
  * @typedef {object} AuthRoutesOptions
  * @property {import('../../auth/index.js').AuthService} auth Sign-in service.
  * @property {import('../identity.js').Identify} identify Caller resolver.
- * @property {'none' | 'dev-headers'} authMode Auth mode; the dev sign-in exists only with
+ * @property {import('../../config/index.js').AuthMode} authMode Auth mode; the dev sign-in exists only with
  *   `dev-headers`, which config allows only locally and in tests.
+ * @property {() => Promise<string | undefined>} [providerLogoutUrl] Where to send the browser to
+ *   end the provider's session too, if there is a provider and it has a sign-out URL.
  */
 
 /**
@@ -79,32 +89,36 @@ function profileOf({ actor, roles, user }) {
  * @param {AuthRoutesOptions} options Options.
  * @returns {Promise<void>} Resolves when registered.
  */
-export async function authRoutes(app, { auth, identify, authMode }) {
+export async function authRoutes(app, { auth, identify, authMode, providerLogoutUrl }) {
   // A signed-in caller with no role still gets their profile, so the app can say "no access".
   app.get('/me', async (request) => profileOf(await identify(request)));
 
-  app.post('/auth/logout', async (request, reply) => {
+  app.post('/auth/logout', { config: { rateLimit: AUTH_RATE_LIMIT } }, async (request, reply) => {
     await endSession(request, reply, auth);
-    return { redirectTo: APP_HOME };
+    return { redirectTo: (await providerLogoutUrl?.()) ?? APP_HOME };
   });
 
   if (authMode !== 'dev-headers') {
     return;
   }
   // A normal session for a chosen user and roles, so the web app runs locally with no IdP.
-  app.post('/auth/dev-sign-in', async (request, reply) => {
-    const input = parseInput(devSignInBody, request.body);
-    await endSession(request, reply, auth);
-    const session = await auth.signIn(
-      { subject: `dev:${input.userId}`, email: input.email, displayName: input.name },
-      input.roles,
-      'dev',
-    );
-    setSessionCookie(reply, session);
-    return profileOf({
-      actor: { type: 'user', id: session.user.id },
-      roles: input.roles,
-      user: session.user,
-    });
-  });
+  app.post(
+    '/auth/dev-sign-in',
+    { config: { rateLimit: AUTH_RATE_LIMIT } },
+    async (request, reply) => {
+      const input = parseInput(devSignInBody, request.body);
+      await endSession(request, reply, auth);
+      const session = await auth.signIn(
+        { subject: `dev:${input.userId}`, email: input.email, displayName: input.name },
+        input.roles,
+        'dev',
+      );
+      setSessionCookie(reply, session);
+      return profileOf({
+        actor: { type: 'user', id: session.user.id },
+        roles: input.roles,
+        user: session.user,
+      });
+    },
+  );
 }
