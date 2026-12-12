@@ -36,17 +36,17 @@ changed lines, tests included, green CI on each, merged in order with "Create
 a merge commit", each starting with **In plain words**. Suggested split
 (adjust in the plan if a PR would go well over 400 lines):
 
-| PR  | Branch                       | Contents                                                                                       |
-| --- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| 1   | `docs/phase-05`              | This phase file (unchanged, then Prettier-only if needed), ADR 0009                            |
-| 2   | `feat/p05-dev-model-switch`  | Section A: the data-class setting, real model on dev, banner, create-form confirmation, infra  |
-| 3   | `feat/p05-reopen-approved`   | Section B: editing an approved artifact creates a new version and reopens review               |
-| 4   | `feat/p05-timeline`          | Section C: timeline API and screen, chain verification, agent run details                      |
-| 5   | `feat/p05-teams`             | Section D: Teams adapter, notification jobs, secret, config                                    |
-| 6   | `feat/p05-trial-feedback`    | Section E: draft rating, trial summary, trial guide                                            |
-| 7   | `feat/p05-brief-tuning`      | Section F: Brief prompt v2 and the review leftovers                                            |
-| 8   | `feat/p05-e2e`               | Section G: browser end-to-end tests in CI covering every MVP acceptance criterion              |
-| 9   | `feat/p05-ops`               | Section H: alarms, prod synth check, README, `CLAUDE.md`, roadmap, core-design updates         |
+| PR  | Branch                      | Contents                                                                                      |
+| --- | --------------------------- | --------------------------------------------------------------------------------------------- |
+| 1   | `docs/phase-05`             | This phase file (unchanged, then Prettier-only if needed), ADR 0009                           |
+| 2   | `feat/p05-dev-model-switch` | Section A: the data-class setting, real model on dev, banner, create-form confirmation, infra |
+| 3   | `feat/p05-reopen-approved`  | Section B: editing an approved artifact creates a new version and reopens review              |
+| 4   | `feat/p05-timeline`         | Section C: timeline API and screen, chain verification, agent run details                     |
+| 5   | `feat/p05-teams`            | Section D: Teams adapter, notification jobs, secret, config                                   |
+| 6   | `feat/p05-trial-feedback`   | Section E: draft rating, trial summary, trial guide                                           |
+| 7   | `feat/p05-brief-tuning`     | Section F: Brief prompt v2 and the review leftovers                                           |
+| 8   | `feat/p05-e2e`              | Section G: browser end-to-end tests in CI covering every MVP acceptance criterion             |
+| 9   | `feat/p05-ops`              | Section H: alarms, prod synth check, README, `CLAUDE.md`, roadmap, core-design updates        |
 
 **Deploys:** the owner keeps `PLATFORM_DEPLOY_ENABLED=false` while merging and
 turns it on for the last PR (or runs the deploy by hand). Every PR must still
@@ -163,8 +163,8 @@ refused.
   3. **Context from config:** a `config/context.yaml` with organisation
      region and regulations (for example South Africa, POPIA) passed to the
      prompt as data, so NFRs name the real regime.
-  Schema, rubric and rendering updated; v1 tests kept; the drift test covers
-  v2.
+     Schema, rubric and rendering updated; v1 tests kept; the drift test covers
+     v2.
 - Phase 03 review leftovers: don't pass `tools` through in
   `src/agents/tool-loop.js` (strip it from the provider call); make
   `failAgentRun` keep the original error if recording the failure also fails;
