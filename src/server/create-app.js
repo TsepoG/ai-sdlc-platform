@@ -1,4 +1,10 @@
 // @ts-check
+import {
+  AUTH_CLEANUP_JOB_TYPE,
+  createAuthCleanupHandler,
+  createAuthService,
+  scheduleAuthCleanup,
+} from '../auth/index.js';
 import { createContentStore } from '../content/index.js';
 import { createPool, migrate, pingDatabase } from '../db/index.js';
 import { StageConfigError } from '../errors/index.js';
@@ -46,7 +52,8 @@ async function loadValidatedStages({ config, logger, loadStages = loadStageFiles
 
 /**
  * Prepare everything the service needs, in order, failing fast: stage config, database
- * connection and migrations (applied before the server listens), content store, the agent
+ * connection and migrations (applied before the server listens), the session clean-up job,
+ * content store, the agent
  * runtime (models, routing, templates), workflow service and the job worker. Closing the server
  * stops the worker and closes the pool.
  * @param {AppDeps} deps Dependencies.
@@ -65,6 +72,7 @@ export async function createApp(deps) {
   let agents;
   try {
     await migrate(pool, { logger });
+    await scheduleAuthCleanup(pool, { intervalMs: config.auth.cleanupIntervalMs });
     agents = await createAgentSetup({ config, stages, pool, contentStore, logger });
   } catch (error) {
     if (ownsPool) {
@@ -78,9 +86,20 @@ export async function createApp(deps) {
     contentStore,
     separationOfDuties: config.separationOfDuties,
   });
+  const lifetimes = { idleMs: config.auth.sessionIdleMs, maxMs: config.auth.sessionMaxMs };
+  const auth = createAuthService({ pool, lifetimes });
   const worker = createJobWorker({
     pool,
-    handlers: { log: createLogHandler(logger), [AGENT_RUN_JOB_TYPE]: agents.handler },
+    handlers: {
+      log: createLogHandler(logger),
+      [AGENT_RUN_JOB_TYPE]: agents.handler,
+      [AUTH_CLEANUP_JOB_TYPE]: createAuthCleanupHandler({
+        pool,
+        lifetimes,
+        intervalMs: config.auth.cleanupIntervalMs,
+        logger,
+      }),
+    },
     settings: config.worker,
     logger,
   });
@@ -90,6 +109,7 @@ export async function createApp(deps) {
     stages,
     readiness: () => pingDatabase(pool),
     workflow,
+    auth,
   });
   if (config.worker.enabled) {
     worker.start();

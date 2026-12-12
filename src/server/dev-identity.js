@@ -16,8 +16,8 @@ const ROLE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
  */
 
 /**
- * Work out who is calling. Phase 04 replaces this with SSO; until then the only identity is a
- * dev header pair, which config refuses to enable in any deployed environment.
+ * Read the dev header pair: the caller for curl and tests in local and test runs. Config
+ * refuses `dev-headers` in any deployed environment; there, callers sign in (ADR 0007).
  * @param {{ headers: Record<string, string | string[] | undefined> }} request Incoming request.
  * @param {'none' | 'dev-headers'} authMode Configured auth mode.
  * @returns {Identity} The caller and their roles.

@@ -116,7 +116,9 @@ describe('createApp', () => {
     let status = 'pending';
     for (let wait = 0; wait < 100 && status !== 'done'; wait += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
-      ({ status } = (await db.pool.query('SELECT status FROM jobs')).rows[0]);
+      ({ status } = (
+        await db.pool.query(`SELECT status FROM jobs WHERE idempotency_key = 'startup-check'`)
+      ).rows[0]);
     }
 
     expect(status).toBe('done');
@@ -130,7 +132,7 @@ describe('createApp', () => {
     const response = await app.inject({
       method: 'GET',
       url: '/initiatives/00000000-0000-4000-8000-000000000000',
-      headers: { 'x-dev-user-id': 'u' },
+      headers: { 'x-dev-user-id': 'u', 'x-dev-user-roles': 'auditor' },
     });
 
     expect(response.statusCode).toBe(404);

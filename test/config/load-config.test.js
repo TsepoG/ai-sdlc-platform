@@ -61,6 +61,12 @@ describe('loadConfig', () => {
       content: { type: 'local', dir: 'data/content', bucket: undefined },
       workflowApiEnabled: false,
       authMode: 'none',
+      auth: {
+        publicBaseUrl: 'http://localhost:3000',
+        sessionIdleMs: 7_200_000,
+        sessionMaxMs: 43_200_000,
+        cleanupIntervalMs: 3_600_000,
+      },
       separationOfDuties: 'off',
       worker: {
         enabled: true,
@@ -256,6 +262,67 @@ describe('loadConfig', () => {
       expect(loadConfig({ ...validEnv, PLATFORM_ENV: 'platform-prod' }).workflowApiEnabled).toBe(
         false,
       );
+    });
+  });
+
+  describe('sign-in and sessions', () => {
+    const deployed = {
+      ...validEnv,
+      NODE_ENV: 'production',
+      PLATFORM_ENV: 'platform-dev',
+      DATABASE_SSL: 'true',
+    };
+
+    it('normalises PUBLIC_BASE_URL to its origin', () => {
+      const config = loadConfig({ ...validEnv, PUBLIC_BASE_URL: 'https://Dev.Example.com:443/' });
+
+      expect(config.auth.publicBaseUrl).toBe('https://dev.example.com');
+    });
+
+    it('refuses a PUBLIC_BASE_URL with a path', () => {
+      expect(
+        configErrorFor({ ...validEnv, PUBLIC_BASE_URL: 'https://dev.example.com/app' }).message,
+      ).toContain('PUBLIC_BASE_URL: must be an origin');
+    });
+
+    it('refuses a PUBLIC_BASE_URL that is not http or https', () => {
+      expect(
+        configErrorFor({ ...validEnv, PUBLIC_BASE_URL: 'ftp://dev.example.com' }).message,
+      ).toContain('PUBLIC_BASE_URL');
+    });
+
+    it('requires https for PUBLIC_BASE_URL in a deployed environment', () => {
+      expect(
+        configErrorFor({ ...deployed, PUBLIC_BASE_URL: 'http://dev.example.com' }).message,
+      ).toContain('PUBLIC_BASE_URL: must be https in a deployed environment');
+      expect(
+        loadConfig({ ...deployed, PUBLIC_BASE_URL: 'https://dev.example.com' }).auth.publicBaseUrl,
+      ).toBe('https://dev.example.com');
+    });
+
+    it('reads session lifetimes in minutes and hours', () => {
+      const config = loadConfig({
+        ...validEnv,
+        SESSION_IDLE_TIMEOUT_MINUTES: '30',
+        SESSION_MAX_AGE_HOURS: '8',
+        AUTH_CLEANUP_INTERVAL_MS: '600000',
+      });
+
+      expect(config.auth).toMatchObject({
+        sessionIdleMs: 1_800_000,
+        sessionMaxMs: 28_800_000,
+        cleanupIntervalMs: 600_000,
+      });
+    });
+
+    it('refuses an idle timeout longer than the session itself', () => {
+      expect(
+        configErrorFor({
+          ...validEnv,
+          SESSION_IDLE_TIMEOUT_MINUTES: '600',
+          SESSION_MAX_AGE_HOURS: '2',
+        }).message,
+      ).toContain('SESSION_IDLE_TIMEOUT_MINUTES: must not exceed SESSION_MAX_AGE_HOURS');
     });
   });
 

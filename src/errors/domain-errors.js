@@ -6,6 +6,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
+const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 
@@ -163,6 +164,30 @@ export class UnauthenticatedError extends FixedAppError {
   static statusCode = HTTP_UNAUTHORIZED;
   /** @override */
   static code = 'UNAUTHENTICATED';
+}
+
+/** The caller is signed in but none of their groups maps to a platform role. */
+export class NoAccessError extends FixedAppError {
+  /** @override */
+  static statusCode = HTTP_FORBIDDEN;
+  /** @override */
+  static code = 'NO_ACCESS';
+}
+
+/** A state-changing request may come from another site (CSRF defence). */
+export class CrossSiteRequestError extends FixedAppError {
+  /** @override */
+  static statusCode = HTTP_FORBIDDEN;
+  /** @override */
+  static code = 'CROSS_SITE_REQUEST';
+}
+
+/** A request body is not JSON. */
+export class UnsupportedMediaTypeError extends FixedAppError {
+  /** @override */
+  static statusCode = HTTP_UNSUPPORTED_MEDIA_TYPE;
+  /** @override */
+  static code = 'UNSUPPORTED_MEDIA_TYPE';
 }
 
 /** Why a model provider call failed, in vendor-neutral terms. */

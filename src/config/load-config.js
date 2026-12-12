@@ -2,6 +2,9 @@
 import { ConfigError } from '../errors/index.js';
 import { envSchema } from './schema.js';
 
+const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 3_600_000;
+
 /**
  * @typedef {object} DatabaseConfig
  * @property {string} host Database host.
@@ -30,6 +33,15 @@ import { envSchema } from './schema.js';
  */
 
 /**
+ * @typedef {object} AuthConfig
+ * @property {string} publicBaseUrl Origin people reach the service at (state-changing requests
+ *   must come from it); defaults to `http://localhost:<PORT>` when unset.
+ * @property {number} sessionIdleMs A session unused for this long ends.
+ * @property {number} sessionMaxMs A session ends this long after sign-in.
+ * @property {number} cleanupIntervalMs Time between clean-ups of expired sessions.
+ */
+
+/**
  * @typedef {object} AiConfig
  * @property {boolean} allowExternalModel Whether any non-stub model provider may be called.
  * @property {string | undefined} anthropicApiKey Anthropic API key; never log it.
@@ -53,6 +65,7 @@ import { envSchema } from './schema.js';
  * @property {ContentConfig} content Artifact content store settings.
  * @property {boolean} workflowApiEnabled Whether the workflow routes are registered (local/test only).
  * @property {'none' | 'dev-headers'} authMode How callers are identified (dev headers local/test only).
+ * @property {AuthConfig} auth Sign-in and session settings.
  * @property {import('../workflow/index.js').SeparationOfDutiesMode} separationOfDuties Who may not
  *   decide a gate besides people without its role: nobody, its editors, or its editors and submitter.
  * @property {WorkerConfig} worker Background job worker settings.
@@ -100,6 +113,12 @@ export function loadConfig(source = process.env) {
     }),
     workflowApiEnabled: env.WORKFLOW_API_ENABLED,
     authMode: env.AUTH_MODE,
+    auth: Object.freeze({
+      publicBaseUrl: env.PUBLIC_BASE_URL ?? `http://localhost:${env.PORT}`,
+      sessionIdleMs: env.SESSION_IDLE_TIMEOUT_MINUTES * MS_PER_MINUTE,
+      sessionMaxMs: env.SESSION_MAX_AGE_HOURS * MS_PER_HOUR,
+      cleanupIntervalMs: env.AUTH_CLEANUP_INTERVAL_MS,
+    }),
     separationOfDuties: env.SEPARATION_OF_DUTIES,
     worker: Object.freeze({
       enabled: env.WORKER_ENABLED,
