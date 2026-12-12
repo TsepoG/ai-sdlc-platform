@@ -2,7 +2,7 @@
 import { diffLines } from 'diff';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import { can } from '../workflow/index.js';
-import { getVersion, toVersionView } from './versions.js';
+import { AUTHOR_NAME, getVersion, toVersionView } from './versions.js';
 
 /** @import { Principal, WorkflowDeps } from './context.js' */
 /** @import { VersionView } from './versions.js' */
@@ -164,24 +164,44 @@ export async function getInbox(deps, principal) {
 }
 
 /**
+ * @typedef {object} VersionHistory
+ * @property {string} artifactId Artifact.
+ * @property {string} type Artifact type, e.g. `nfrs`.
+ * @property {string} title Artifact title.
+ * @property {string} initiativeId Its Initiative.
+ * @property {(VersionView & { createdByName: string | null })[]} versions Oldest first, with each
+ *   author's name when a signed-in person wrote it.
+ */
+
+/**
  * An artifact's versions, oldest first, without their content.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {string} artifactId Artifact ID.
- * @returns {Promise<{ artifactId: string, versions: VersionView[] }>} Its history.
+ * @returns {Promise<VersionHistory>} Its history.
  * @throws {NotFoundError} When the artifact does not exist.
  */
 export async function listVersions(deps, artifactId) {
-  const artifact = await deps.pool.query('SELECT 1 FROM artifacts WHERE id = $1', [artifactId]);
+  const artifact = await deps.pool.query(
+    'SELECT type, title, initiative_id FROM artifacts WHERE id = $1',
+    [artifactId],
+  );
   if (artifact.rows.length === 0) {
     throw new NotFoundError('Artifact not found');
   }
   const { rows } = await deps.pool.query(
-    `SELECT id, artifact_id, number, content_hash, format, created_by_type, created_by_id,
-         source_version_ids, created_at
-       FROM artifact_versions WHERE artifact_id = $1 ORDER BY number`,
+    `SELECT v.id, v.artifact_id, v.number, v.content_hash, v.format, v.created_by_type,
+         v.created_by_id, v.source_version_ids, v.created_at, ${AUTHOR_NAME} AS created_by_name
+       FROM artifact_versions v WHERE v.artifact_id = $1 ORDER BY v.number`,
     [artifactId],
   );
-  return { artifactId, versions: rows.map(toVersionView) };
+  const { type, title, initiative_id: initiativeId } = artifact.rows[0];
+  return {
+    artifactId,
+    type,
+    title,
+    initiativeId,
+    versions: rows.map((row) => ({ ...toVersionView(row), createdByName: row.created_by_name })),
+  };
 }
 
 /**

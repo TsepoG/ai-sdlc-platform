@@ -1,10 +1,13 @@
 // @ts-check
 import { Link } from 'react-router';
+import { CompareView } from './CompareView.jsx';
+import { EditVersion } from './EditVersion.jsx';
 import { Inbox } from './Inbox.jsx';
 import { InitiativePage } from './InitiativePage.jsx';
 import { Initiatives } from './Initiatives.jsx';
 import { NewRequest } from './NewRequest.jsx';
 import { SessionGate } from './session.jsx';
+import { VersionPage } from './VersionPage.jsx';
 
 /** The web app is served under this path (ADR 0008). */
 export const BASENAME = '/app';
@@ -37,6 +40,9 @@ export const routes = [
       { path: 'initiatives', element: <Initiatives /> },
       { path: 'initiatives/new', element: <NewRequest /> },
       { path: 'initiatives/:id', element: <InitiativePage /> },
+      { path: 'versions/:id', element: <VersionPage /> },
+      { path: 'versions/:id/edit', element: <EditVersion /> },
+      { path: 'versions/:from/compare/:to', element: <CompareView /> },
       { path: '*', element: <NotFound /> },
     ],
   },
