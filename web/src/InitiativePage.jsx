@@ -1,5 +1,7 @@
 // @ts-check
 import { Link, useParams } from 'react-router';
+import { DecidePanel, Questions, RerunAgent, SubmitPackage } from './Review.jsx';
+import { useMe } from './session.jsx';
 import { Status } from './Status.jsx';
 import { useApi } from './use-api.js';
 
@@ -35,18 +37,27 @@ export function InitiativePage() {
         Status: {view.status} · Current stage: {view.currentStageKey}
       </p>
       {view.stageRuns.map((run) => (
-        <StageRun key={run.id} run={run} />
+        <StageRun key={run.id} run={run} reload={initiative.reload} />
       ))}
     </>
   );
 }
 
 /**
- * One stage run: its step under way, the agent, its outputs, packages and gates.
- * @param {{ run: import('./types.js').StageRunView }} props The run.
+ * One stage run: its step under way, the agent, its outputs, packages and gates, with what the
+ * person may do there. Hiding an action is only a convenience: the server checks every call.
+ * @param {{ run: import('./types.js').StageRunView, reload: () => void }} props Run and reload.
  * @returns {import('react').ReactElement} The section.
  */
-function StageRun({ run }) {
+function StageRun({ run, reload }) {
+  const me = useMe();
+  // Open gates for the person's roles, each with the package it decides.
+  const deciding = run.gates.flatMap((gate) => {
+    const pkg = run.packages.find((each) => each.id === gate.packageId);
+    return gate.state === 'open' && me.roles.includes(gate.approverRole) && pkg !== undefined
+      ? [{ gate, packageHash: pkg.packageHash }]
+      : [];
+  });
   const current = run.steps.find((step) => ['running', 'waiting', 'paused'].includes(step.state));
   return (
     <section aria-label={`${run.stageKey} attempt ${run.attempt}`}>
@@ -57,6 +68,7 @@ function StageRun({ run }) {
         Step: {current === undefined ? 'none under way' : `${current.stepKey} (${current.state})`}
       </p>
       <AgentLine agent={run.agent} />
+      <RerunAgent run={run} reload={reload} />
       <h3>Outputs</h3>
       <ul>
         {run.artifacts.map((artifact) => (
@@ -92,6 +104,11 @@ function StageRun({ run }) {
           </ul>
         </>
       )}
+      <Questions run={run} reload={reload} />
+      <SubmitPackage run={run} reload={reload} />
+      {deciding.map(({ gate, packageHash }) => (
+        <DecidePanel key={gate.id} gate={gate} packageHash={packageHash} reload={reload} />
+      ))}
     </section>
   );
 }

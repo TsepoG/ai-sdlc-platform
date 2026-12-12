@@ -1,5 +1,5 @@
 // @ts-check
-import { Outlet } from 'react-router';
+import { Outlet, useOutletContext } from 'react-router';
 import { signOut } from './api.js';
 import { Layout } from './Layout.jsx';
 import { SignIn } from './SignIn.jsx';
@@ -61,4 +61,12 @@ function NoAccess({ me }) {
       </button>
     </main>
   );
+}
+
+/**
+ * The signed-in person, for screens inside the session gate.
+ * @returns {Me} Who is signed in.
+ */
+export function useMe() {
+  return /** @type {Me} */ (useOutletContext());
 }

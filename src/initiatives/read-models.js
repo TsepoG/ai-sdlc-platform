@@ -169,6 +169,9 @@ export async function getInbox(deps, principal) {
  * @property {string} type Artifact type, e.g. `nfrs`.
  * @property {string} title Artifact title.
  * @property {string} initiativeId Its Initiative.
+ * @property {string} requesterId Who raised the Initiative.
+ * @property {string} stageKey Stage the artifact belongs to.
+ * @property {string} stageRunState Its stage run's state; only an active run takes new versions.
  * @property {(VersionView & { createdByName: string | null })[]} versions Oldest first, with each
  *   author's name when a signed-in person wrote it.
  */
@@ -182,7 +185,9 @@ export async function getInbox(deps, principal) {
  */
 export async function listVersions(deps, artifactId) {
   const artifact = await deps.pool.query(
-    'SELECT type, title, initiative_id FROM artifacts WHERE id = $1',
+    `SELECT a.type, a.title, a.initiative_id, i.requester_id, r.stage_key, r.state
+       FROM artifacts a JOIN stage_runs r ON r.id = a.stage_run_id
+       JOIN initiatives i ON i.id = a.initiative_id WHERE a.id = $1`,
     [artifactId],
   );
   if (artifact.rows.length === 0) {
@@ -194,12 +199,15 @@ export async function listVersions(deps, artifactId) {
        FROM artifact_versions v WHERE v.artifact_id = $1 ORDER BY v.number`,
     [artifactId],
   );
-  const { type, title, initiative_id: initiativeId } = artifact.rows[0];
+  const found = artifact.rows[0];
   return {
     artifactId,
-    type,
-    title,
-    initiativeId,
+    type: found.type,
+    title: found.title,
+    initiativeId: found.initiative_id,
+    requesterId: found.requester_id,
+    stageKey: found.stage_key,
+    stageRunState: found.state,
     versions: rows.map((row) => ({ ...toVersionView(row), createdByName: row.created_by_name })),
   };
 }
