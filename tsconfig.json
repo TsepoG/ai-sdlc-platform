@@ -15,6 +15,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["*.js", "src/**/*.js", "test/**/*.js", "infra/**/*.js"],
+  "include": ["*.js", "src/**/*.js", "test/**/*.js", "infra/**/*.js", "e2e/**/*.js"],
   "exclude": ["node_modules", "coverage", "infra/cdk.out"]
 }

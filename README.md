@@ -272,10 +272,13 @@ With `AUTH_MODE=dev-headers` the sign-in screen offers the dev sign-in form (any
 | `npm test`              | Vitest, excluding tests tagged `live` (needs `TEST_DATABASE_URL`)                                                      |
 | `npm run test:coverage` | Vitest with coverage; fails below 90% for lines, branches, functions, statements, overall and for `web/src` on its own |
 | `npm run test:live`     | Only tests tagged `live`: one real Anthropic call; needs `ANTHROPIC_API_KEY` (owner only, never in CI)                 |
+| `npm run test:e2e`      | Playwright end-to-end tests in Chromium: builds the web app and starts the server with `e2e/stack.env` (see below)     |
 | `npm run audit`         | `npm audit --audit-level=high`                                                                                         |
 | `npm start`             | Run the API locally                                                                                                    |
 
 CDK commands run from `infra/`: `cd infra && npx cdk synth`. Synth needs no AWS credentials.
+
+**End-to-end tests** (`e2e/`, Playwright, Chromium only) run in the browser against a local stack: with PostgreSQL up (`docker compose up -d`), `npm run test:e2e` builds the web app and starts the server on port 3100 with `e2e/stack.env` (dev sign-in, the stub model, the log notifier, no real secrets). Values already in your environment override the file, for example another `DATABASE_PASSWORD`. The first time, install the browser with `npx playwright install chromium`. Each test signs in through the dev sign-in form and creates its own uniquely titled synthetic Initiatives, so runs can share a database. CI runs them as the separate `e2e` job; they don't count towards unit coverage.
 
 ## Layout
 

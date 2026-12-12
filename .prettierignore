@@ -2,3 +2,6 @@ package-lock.json
 coverage/
 infra/cdk.out/
 web/dist/
+.e2e-content/
+test-results/
+playwright-report/
