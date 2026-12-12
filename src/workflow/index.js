@@ -17,3 +17,7 @@ export { plannedSteps } from './planned-steps.js';
 /** @typedef {import('./decision-rights.js').DecisionRights} DecisionRights */
 /** @typedef {import('./decision-rights.js').PackageInvolvement} PackageInvolvement */
 /** @typedef {import('./decision-rights.js').SeparationOfDutiesMode} SeparationOfDutiesMode */
+export { assertCan, can, parsePermissions, PERMISSION_ACTIONS } from './permissions.js';
+/** @typedef {import('./permissions.js').PermissionAction} PermissionAction */
+/** @typedef {import('./permissions.js').PermissionMatrix} PermissionMatrix */
+/** @typedef {import('./permissions.js').PermissionContext} PermissionContext */

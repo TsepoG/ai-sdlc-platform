@@ -57,6 +57,7 @@ npm run verify
 | `APP_VERSION`                                                                                 | any non-empty string                             | none                                                            | reported by `/health`; CI sets the commit SHA                                                                                                                                                                      |
 | `PLATFORM_ENV`                                                                                | `local`, `test`, `platform-dev`, `platform-prod` | none                                                            | required                                                                                                                                                                                                           |
 | `STAGES_DIR`                                                                                  | a directory path                                 | `config/stages`                                                 | relative to the working directory; read at startup                                                                                                                                                                 |
+| `PERMISSIONS_FILE`                                                                            | a file path                                      | `config/permissions.yaml`                                       | the permission matrix; relative to the working directory; read and checked at startup                                                                                                                              |
 | `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`                        | strings                                          | none                                                            | required; in AWS, ECS fills them from the database secret's fields                                                                                                                                                 |
 | `DATABASE_PORT`                                                                               | 1-65535                                          | `5432`                                                          |                                                                                                                                                                                                                    |
 | `DATABASE_SSL`                                                                                | `true`, `false`                                  | `true`                                                          | when `true` the server certificate is always verified; must be `true` in `platform-dev`/`platform-prod`                                                                                                            |
@@ -121,6 +122,20 @@ Workflow state lives in PostgreSQL; there is no separate workflow engine ([ADR 0
 
 The workflow routes register only when `WORKFLOW_API_ENABLED=true`. In a deployed environment config refuses that unless `AUTH_MODE=oidc`, so the workflow API on the public load balancer is always behind sign-in. Locally and in tests (`PLATFORM_ENV` `local` or `test` **and** `NODE_ENV` not `production`) any auth mode may be used. In deployed environments config also refuses `DATABASE_SSL=false`. Text fields reject NUL characters and unpaired surrogates with a 400. Identity is a session or, locally, a dev-only header pair, `x-dev-user-id` and `x-dev-user-roles` (comma-separated), accepted only with `AUTH_MODE=dev-headers` under the same condition.
 
+### Permissions
+
+Who may do what is one matrix in `config/permissions.yaml`, checked in the workflow service for every call (so a route, a job or a future caller cannot skip it). Each action lists the roles that may take it; an entry can add conditions: `creator: true` (the person raised the Initiative) and `stages: [...]` (the target belongs to one of those stages). The server refuses to start if an action is missing or a condition names a stage that is not configured. A refusal is a 403 (`NOT_AUTHORISED`).
+
+| Action                                             | Roles (defaults)                                                            |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `read` (Initiatives, versions, timelines)          | `requester`, `contributor`, `product-owner`, `auditor`, `platform-admin`    |
+| `initiative.create`                                | `requester`, `product-owner`                                                |
+| `version.save`, `package.submit`                   | `contributor`, `product-owner`; `requester` on their own Initiatives' Brief |
+| `agent.rerun`                                      | `contributor`, `product-owner`                                              |
+| `question.answer`, `question.raise`, `comment.add` | `requester`, `contributor`, `product-owner`                                 |
+
+Deciding a gate is not in the matrix: it needs the gate's approver role from the stage file, plus the separation-of-duties setting.
+
 ### Sessions, CSRF and security headers
 
 Sign-in ends in a server-side session ([ADR 0007](docs/decisions/0007-oidc-sign-in-cognito-for-now.md)); the browser never holds a token.
@@ -147,7 +162,8 @@ Sign-in ends in a server-side session ([ADR 0007](docs/decisions/0007-oidc-sign-
 
 ```bash
 curl -s -X POST localhost:8080/initiatives -H 'content-type: application/json' \
-  -H 'x-dev-user-id: u-author' -d '{"title":"Synthetic","request":"A synthetic request."}'
+  -H 'x-dev-user-id: u-author' -H 'x-dev-user-roles: requester' \
+  -d '{"title":"Synthetic","request":"A synthetic request."}'
 ```
 
 ## AI agents
@@ -236,7 +252,7 @@ src/
   logger/    structured JSON logger (pino)
   server/    Fastify app factory, /health, /ready, /stages, workflow routes, main.js entry point
   stages/    stage configuration loading and validation
-  workflow/  pure rules: conditions, planned steps, nextMove, hashing, decision rights
+  workflow/  pure rules: conditions, planned steps, nextMove, hashing, decision rights, permissions
   ai/        vendor-neutral contracts, routing, stub provider (no vendor SDKs)
   db/        pg pool, transactions, migration runner
   content/   content-addressed store (local filesystem or S3)
@@ -247,6 +263,7 @@ src/
   ai-adapters/  vendor adapters; anthropic/ is the only place @anthropic-ai/sdk is imported
 config/
   stages/    01-brief.yaml … 07-test.yaml
+  permissions.yaml  who may do what in the workflow
   routing.yaml  provider and model per stage
   models.yaml   model prices and context sizes
   templates/    versioned prompt templates, output schemas and rubrics (brief/v1)

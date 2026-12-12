@@ -7,7 +7,16 @@ import {
   NotFoundError,
   ValidationError,
 } from '../../src/errors/index.js';
-import { activeRun, AUTHOR, createHarness, draftAndSubmit, REVIEWER } from './harness.js';
+import {
+  activeRun,
+  AUTHOR,
+  createHarness,
+  draftAndSubmit,
+  READER,
+  REVIEWER,
+  withRoles,
+  worker,
+} from './harness.js';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -100,15 +109,14 @@ describe('saveVersion', () => {
     await harness.service.decide(
       /** @type {string} */ (submitted.gateRunId),
       { outcome: 'approve', packageHash: submitted.packageHash },
-      REVIEWER,
-      ['product-owner'],
+      withRoles(REVIEWER, ['product-owner']),
     );
 
     await expect(save('epics', 'late edit')).rejects.toThrow(InvalidTransitionError);
   });
 
   it('reads back an unknown version as 404', async () => {
-    await expect(harness.service.getVersion(UNKNOWN_ID)).rejects.toThrow(NotFoundError);
+    await expect(harness.service.getVersion(UNKNOWN_ID, READER)).rejects.toThrow(NotFoundError);
   });
 });
 
@@ -118,7 +126,7 @@ describe('submitPackage', () => {
     const question = await harness.service.addOpenQuestion(
       version.id,
       { text: 'Which markets?', blocking: true },
-      { type: 'agent', id: 'product-brief-agent' },
+      worker('product-brief-agent', 'agent'),
     );
 
     await expect(harness.service.submitPackage(run.id, [version.id], AUTHOR)).rejects.toThrow(
@@ -194,7 +202,9 @@ describe('submitPackage', () => {
       'done',
       'waiting',
     ]);
-    const actions = (await harness.service.getTimeline(initiativeId)).map((event) => event.action);
+    const actions = (await harness.service.getTimeline(initiativeId, READER)).map(
+      (event) => event.action,
+    );
     expect(actions).toContain('stage_run.restarted');
   });
 
@@ -262,7 +272,9 @@ describe('open questions and comments', () => {
     );
     await harness.service.addOpenQuestion(version.id, { text: 'Q?', blocking: false }, REVIEWER);
 
-    const actions = (await harness.service.getTimeline(initiativeId)).map((event) => event.action);
+    const actions = (await harness.service.getTimeline(initiativeId, READER)).map(
+      (event) => event.action,
+    );
 
     expect(actions.slice(-2)).toEqual(['comment.added', 'question.added']);
   });
@@ -270,7 +282,7 @@ describe('open questions and comments', () => {
 
 describe('reading', () => {
   it('refuses an unknown Initiative with 404', async () => {
-    await expect(harness.service.getInitiative(UNKNOWN_ID)).rejects.toThrow(NotFoundError);
-    await expect(harness.service.getTimeline(UNKNOWN_ID)).rejects.toThrow(NotFoundError);
+    await expect(harness.service.getInitiative(UNKNOWN_ID, READER)).rejects.toThrow(NotFoundError);
+    await expect(harness.service.getTimeline(UNKNOWN_ID, READER)).rejects.toThrow(NotFoundError);
   });
 });

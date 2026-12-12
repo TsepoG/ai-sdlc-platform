@@ -1,10 +1,11 @@
 // @ts-check
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalContentStore } from '../../src/content/index.js';
 import { createWorkflowService } from '../../src/initiatives/index.js';
 import { loadStages } from '../../src/stages/index.js';
+import { parsePermissions } from '../../src/workflow/index.js';
 import { createTestDatabase } from '../db/test-database.js';
 
 /** The real stage configuration. */
@@ -12,10 +13,46 @@ export const REAL_STAGES = join(import.meta.dirname, '../../config/stages');
 /** Three enabled stages, for rework and upstream-changed tests. */
 export const THREE_STAGES = join(import.meta.dirname, 'fixtures/three-stages');
 
-/** @type {import('../../src/initiatives/index.js').Actor} */
-export const AUTHOR = { type: 'user', id: 'u-author' };
-/** @type {import('../../src/initiatives/index.js').Actor} */
-export const REVIEWER = { type: 'user', id: 'u-reviewer' };
+/** The real permission matrix. */
+export const PERMISSIONS_FILE = join(import.meta.dirname, '../../config/permissions.yaml');
+
+/** @typedef {import('../../src/initiatives/index.js').Principal} Principal */
+
+/**
+ * Raises the request and works on the drafts.
+ * @type {Principal}
+ */
+export const AUTHOR = { type: 'user', id: 'u-author', roles: ['requester', 'contributor'] };
+/**
+ * Decides the Brief.
+ * @type {Principal}
+ */
+export const REVIEWER = { type: 'user', id: 'u-reviewer', roles: ['product-owner'] };
+/**
+ * Only reads.
+ * @type {Principal}
+ */
+export const READER = { type: 'user', id: 'u-reader', roles: ['auditor'] };
+
+/**
+ * Someone acting with exactly these roles.
+ * @param {import('../../src/initiatives/index.js').Actor} actor Who.
+ * @param {ReadonlyArray<string>} roles Their roles.
+ * @returns {Principal} The principal.
+ */
+export function withRoles({ type, id }, roles) {
+  return { type, id, roles };
+}
+
+/**
+ * Someone who may do everything but decide: requester and contributor.
+ * @param {string} id Their ID.
+ * @param {'user' | 'agent'} [type] Person or agent.
+ * @returns {Principal} The principal.
+ */
+export function worker(id, type = 'user') {
+  return { type, id, roles: ['requester', 'contributor'] };
+}
 
 /**
  * @typedef {object} Harness
@@ -26,6 +63,19 @@ export const REVIEWER = { type: 'user', id: 'u-reviewer' };
  * @property {(table: string) => Promise<number>} count Row count of a table.
  * @property {() => Promise<void>} close Clean up.
  */
+
+/**
+ * The real permission matrix, checked against the real stages (fixture stages may not include the
+ * stages it names).
+ * @returns {Promise<import('../../src/workflow/index.js').PermissionMatrix>} The matrix.
+ */
+export async function loadRealPermissions() {
+  const stages = await loadStages(REAL_STAGES);
+  return parsePermissions(
+    await readFile(PERMISSIONS_FILE, 'utf8'),
+    stages.map((stage) => stage.key),
+  );
+}
 
 /**
  * Build a workflow service on an isolated test schema and a temporary content directory.
@@ -43,11 +93,13 @@ export async function createHarness({
   const dir = await mkdtemp(join(tmpdir(), 'workflow-content-'));
   const stages = adjustStages([...(await loadStages(stagesDir))]);
   const contentStore = createLocalContentStore({ dir });
+  const permissions = await loadRealPermissions();
   const service = createWorkflowService({
     pool: db.pool,
     stages,
     contentStore,
     separationOfDuties,
+    permissions,
   });
   /** Tables a test may count; the name is checked so no other text reaches the SQL. */
   const countable = new Set(['decisions', 'audit_events', 'review_packages', 'artifact_versions']);
@@ -78,7 +130,7 @@ export async function createHarness({
  * @returns {Promise<import('../../src/initiatives/queries.js').StageRunView>} The active run.
  */
 export async function activeRun(harness, initiativeId, stageKey) {
-  const view = await harness.service.getInitiative(initiativeId);
+  const view = await harness.service.getInitiative(initiativeId, READER);
   const run = view.stageRuns.find((each) => each.stageKey === stageKey && each.state === 'active');
   if (run === undefined) {
     throw new Error(`No active ${stageKey} run`);

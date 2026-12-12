@@ -13,6 +13,11 @@ import { NotFoundError } from '../errors/index.js';
  */
 
 /**
+ * @typedef {Actor & { roles: ReadonlyArray<string> }} Principal A person or agent acting through
+ *   the workflow service, with the platform roles the permission matrix checks.
+ */
+
+/**
  * @typedef {Actor | { type: 'system', id: string }} AuditActor Who an audit event names: a
  *   person, an agent, or the platform itself (for example pausing a step after an agent failed).
  */

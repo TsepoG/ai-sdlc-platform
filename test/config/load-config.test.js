@@ -49,6 +49,7 @@ describe('loadConfig', () => {
       appVersion: 'abc123',
       platformEnv: 'local',
       stagesDir: 'config/stages',
+      permissionsFile: 'config/permissions.yaml',
       database: {
         host: 'db.internal',
         port: 5433,
@@ -103,6 +104,12 @@ describe('loadConfig', () => {
 
   it('reads the stages directory from STAGES_DIR', () => {
     expect(loadConfig({ ...validEnv, STAGES_DIR: '/srv/stages' }).stagesDir).toBe('/srv/stages');
+  });
+
+  it('reads the permission matrix file from PERMISSIONS_FILE', () => {
+    expect(loadConfig({ ...validEnv, PERMISSIONS_FILE: '/srv/p.yaml' }).permissionsFile).toBe(
+      '/srv/p.yaml',
+    );
   });
 
   it('returns a deeply frozen object', () => {

@@ -17,7 +17,14 @@ import {
 } from '../../../src/ai/index.js';
 import { createAnthropicProvider } from '../../../src/ai-adapters/anthropic/index.js';
 import { createAgentRunStore } from '../../../src/initiatives/index.js';
-import { activeRun, AUTHOR, createHarness, REVIEWER } from '../../initiatives/harness.js';
+import {
+  activeRun,
+  AUTHOR,
+  createHarness,
+  READER,
+  REVIEWER,
+  withRoles,
+} from '../../initiatives/harness.js';
 import { createFakeClient } from '../../ai-adapters/anthropic/fake-client.js';
 import { syntheticBrief } from './synthetic-brief.js';
 
@@ -210,7 +217,7 @@ describe('the Brief agent end to end, with external models switched off', () => 
     expect(first.outputVersionIds).toHaveLength(4);
     expect(anthropicCalls()).toBe(0);
     expect(stub.requests).toHaveLength(1);
-    const version = await harness.service.getVersion(first.outputVersionIds[3]);
+    const version = await harness.service.getVersion(first.outputVersionIds[3], READER);
     expect(version.content).toContain(`## 1. ${STUB_PLACEHOLDER_TEXT}`);
     expect(version.createdById).toBe(BRIEF_AGENT_KEY);
 
@@ -226,8 +233,7 @@ describe('the Brief agent end to end, with external models switched off', () => 
         packageHash: submitted.packageHash,
         feedback: 'Add availability NFRs.',
       },
-      REVIEWER,
-      ['product-owner'],
+      withRoles(REVIEWER, ['product-owner']),
     );
     const second = await runStageAgent(deps, stageRunId);
 

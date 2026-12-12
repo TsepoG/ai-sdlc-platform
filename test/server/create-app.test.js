@@ -1,5 +1,5 @@
 // @ts-check
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -69,6 +69,26 @@ describe('createApp', () => {
     await expect(create({ config: { ...testConfig, stagesDir } })).rejects.toThrow(
       StageConfigError,
     );
+  });
+
+  it('refuses to start when the permission matrix cannot be read', async () => {
+    const permissionsFile = join(REAL_STAGES_DIR, 'no-permissions.yaml');
+
+    await expect(create({ config: { ...testConfig, permissionsFile } })).rejects.toThrow(
+      `Permission matrix ${permissionsFile} cannot be read`,
+    );
+  });
+
+  it('refuses to start when the permission matrix names a stage that is not configured', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'permissions-'));
+    const permissionsFile = join(dir, 'permissions.yaml');
+    const text = await readFile(testConfig.permissionsFile, 'utf8');
+    await writeFile(permissionsFile, text.replace('stages: [brief]', 'stages: [launch]'));
+
+    await expect(create({ config: { ...testConfig, permissionsFile } })).rejects.toThrow(
+      ConfigError,
+    );
+    await rm(dir, { recursive: true, force: true });
   });
 
   it('logs the StageConfigError details at fatal level', async () => {

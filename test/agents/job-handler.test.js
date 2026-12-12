@@ -14,7 +14,14 @@ import { InvalidTransitionError, ProviderError } from '../../src/errors/index.js
 import { createAgentRunStore } from '../../src/initiatives/index.js';
 import { AGENT_RUN_JOB_TYPE, createJobWorker, enqueueJob } from '../../src/jobs/index.js';
 import { withTransaction } from '../../src/db/index.js';
-import { activeRun, AUTHOR, createHarness, REVIEWER } from '../initiatives/harness.js';
+import {
+  activeRun,
+  AUTHOR,
+  createHarness,
+  READER,
+  REVIEWER,
+  withRoles,
+} from '../initiatives/harness.js';
 
 /** @import { ModelProvider } from '../../src/ai/index.js' */
 
@@ -181,8 +188,7 @@ describe('queueing agent runs', () => {
     await harness.service.decide(
       /** @type {string} */ (second.gateRunId),
       { outcome: 'request_changes', packageHash: second.packageHash, feedback: 'More NFRs.' },
-      REVIEWER,
-      ['product-owner'],
+      withRoles(REVIEWER, ['product-owner']),
     );
 
     expect((await agentJobs(stageRunId)).map((job) => job.idempotency_key)).toEqual([
@@ -231,7 +237,7 @@ describe('running agent-run jobs', () => {
       { status: 'failed', error_code: 'provider_overloaded' },
       { status: 'failed', error_code: 'provider_overloaded' },
     ]);
-    const actions = (await harness.service.getTimeline(initiativeId)).map((e) => e.action);
+    const actions = (await harness.service.getTimeline(initiativeId, READER)).map((e) => e.action);
     expect(actions).toContain('step_run.paused');
 
     const { jobId } = await harness.service.requestAgentRun(stageRunId, AUTHOR);
@@ -241,7 +247,7 @@ describe('running agent-run jobs', () => {
     const rerun = (await agentJobs(stageRunId)).at(-1);
     expect(rerun).toMatchObject({ id: jobId, status: 'done', max_attempts: 2 });
     expect(rerun?.idempotency_key).toMatch(new RegExp(`^agent-run:${stageRunId}:1:rerun:`));
-    const timeline = (await harness.service.getTimeline(initiativeId)).map((e) => e.action);
+    const timeline = (await harness.service.getTimeline(initiativeId, READER)).map((e) => e.action);
     expect(timeline.slice(timeline.indexOf('step_run.resumed'))).toEqual(
       expect.arrayContaining(['step_run.resumed', 'agent_run.requested', 'agent_run.succeeded']),
     );

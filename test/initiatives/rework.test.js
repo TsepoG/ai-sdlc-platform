@@ -9,8 +9,10 @@ import {
   AUTHOR,
   createHarness,
   draftAndSubmit,
+  READER,
   REVIEWER,
   THREE_STAGES,
+  withRoles,
 } from './harness.js';
 
 const LEAD = ['lead'];
@@ -43,8 +45,7 @@ async function approveStage(stageKey) {
   const { move } = await harness.service.decide(
     /** @type {string} */ (submitted.gateRunId),
     { outcome: 'approve', packageHash: submitted.packageHash },
-    REVIEWER,
-    LEAD,
+    withRoles(REVIEWER, LEAD),
   );
   return { ...submitted, move };
 }
@@ -54,7 +55,7 @@ async function approveStage(stageKey) {
  * @returns {Promise<string[]>} Summary.
  */
 async function runSummary() {
-  const view = await harness.service.getInitiative(initiativeId);
+  const view = await harness.service.getInitiative(initiativeId, READER);
   return view.stageRuns.map((run) => `${run.stageKey}#${run.attempt}:${run.state}`);
 }
 
@@ -64,7 +65,9 @@ describe('stage handoff', () => {
 
     const beta = await activeRun(harness, initiativeId, 'beta');
     expect(beta.inputPackageId).toBe(alpha.id);
-    expect((await harness.service.getInitiative(initiativeId)).currentStageKey).toBe('beta');
+    expect((await harness.service.getInitiative(initiativeId, READER)).currentStageKey).toBe(
+      'beta',
+    );
   });
 
   it('opens the next gate on the same package when a gate is approved mid-stage', async () => {
@@ -98,8 +101,7 @@ describe('stage handoff', () => {
     const { move } = await harness.service.decide(
       /** @type {string} */ (resubmitted.gateRunId),
       { outcome: 'approve', packageHash: resubmitted.packageHash },
-      REVIEWER,
-      LEAD,
+      withRoles(REVIEWER, LEAD),
     );
     expect(move).toEqual({ kind: 'next_step', stepKey: 'signoff-gamma' });
   });
@@ -116,12 +118,11 @@ describe('stage handoff', () => {
     const { move } = await harness.service.decide(
       signoff.id,
       { outcome: 'approve', packageHash: gamma.packages[0].packageHash },
-      REVIEWER,
-      LEAD,
+      withRoles(REVIEWER, LEAD),
     );
 
     expect(move).toEqual({ kind: 'stage_approved' });
-    expect((await harness.service.getInitiative(initiativeId)).status).toBe('done');
+    expect((await harness.service.getInitiative(initiativeId, READER)).status).toBe('done');
   });
 });
 
@@ -143,8 +144,7 @@ describe('rework', () => {
         packageHash: gamma.packageHash,
         feedback: 'Rethink.',
       },
-      REVIEWER,
-      LEAD,
+      withRoles(REVIEWER, LEAD),
     );
     return { beta, move };
   }
@@ -159,7 +159,7 @@ describe('rework', () => {
       'gamma#1:superseded',
       'alpha#2:active',
     ]);
-    const view = await harness.service.getInitiative(initiativeId);
+    const view = await harness.service.getInitiative(initiativeId, READER);
     expect(view).toMatchObject({ status: 'active', currentStageKey: 'alpha' });
   });
 
@@ -181,7 +181,7 @@ describe('rework', () => {
 
   it('blocks work on a superseded run', async () => {
     const { beta } = await reworkGammaToAlpha();
-    const view = await harness.service.getInitiative(initiativeId);
+    const view = await harness.service.getInitiative(initiativeId, READER);
     const superseded = /** @type {import('../../src/initiatives/queries.js').StageRunView} */ (
       view.stageRuns.find((run) => run.id === beta.stageRunId)
     );
@@ -202,7 +202,9 @@ describe('createInitiative', () => {
       AUTHOR,
     );
 
-    expect((await harness.service.getInitiative(created.id)).flags).toEqual({ requiresTdf: true });
+    expect((await harness.service.getInitiative(created.id, READER)).flags).toEqual({
+      requiresTdf: true,
+    });
   });
 
   it('refuses to start when the first stage is not enabled', async () => {

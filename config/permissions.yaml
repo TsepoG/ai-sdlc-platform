@@ -1,0 +1,41 @@
+# Who may do what in the workflow (Phase 04, section D). Checked in the workflow service for
+# every call, not only in routes. Each action lists the entries that allow it: an entry names a
+# role, and optionally a condition (`when`) that must also hold:
+#   creator: true   the person created the Initiative (its requester)
+#   stages: [...]   the target belongs to one of these stages (stage keys from config/stages)
+# Deciding a gate is not here: it needs the gate's approver role from the stage files, as before.
+version: 1
+actions:
+  read:
+    - { role: requester }
+    - { role: contributor }
+    - { role: product-owner }
+    - { role: auditor }
+    - { role: platform-admin }
+  initiative.create:
+    - { role: requester }
+    - { role: product-owner }
+  version.save:
+    - { role: contributor }
+    - { role: product-owner }
+    - { role: requester, when: { creator: true, stages: [brief] } }
+  package.submit:
+    - { role: contributor }
+    - { role: product-owner }
+    - { role: requester, when: { creator: true, stages: [brief] } }
+  agent.rerun:
+    - { role: contributor }
+    - { role: product-owner }
+  question.answer:
+    - { role: requester }
+    - { role: contributor }
+    - { role: product-owner }
+  # Not in the phase table: raising an open question and commenting follow answering.
+  question.raise:
+    - { role: requester }
+    - { role: contributor }
+    - { role: product-owner }
+  comment.add:
+    - { role: requester }
+    - { role: contributor }
+    - { role: product-owner }
