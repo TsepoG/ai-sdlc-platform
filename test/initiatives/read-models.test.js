@@ -412,7 +412,14 @@ describe('what the web app shows on the Initiative', () => {
       { outcome: 'approve', packageHash },
       REVIEWER,
     );
+    // Approved: saving reopens review, so the edit is offered with a warning.
+    expect(await canEdit(STRANGER)).toBe(true);
+    expect((await harness.service.listVersions(artifactId, READER)).reopensReview).toBe(true);
+
+    await harness.service.saveVersion(artifactId, { content: '# Reopened' }, STRANGER);
+    // The old attempt is no longer the latest, so it can't be edited again.
     expect(await canEdit(STRANGER)).toBe(false);
+    expect((await harness.service.listVersions(artifactId, READER)).reopensReview).toBe(false);
   });
 
   it('lists what a principal’s roles allow anywhere, leaving out conditional entries', async () => {

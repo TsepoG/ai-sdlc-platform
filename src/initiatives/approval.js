@@ -1,5 +1,6 @@
 // @ts-check
 import { enqueueJob } from '../jobs/index.js';
+import { supersededOnApproval } from '../workflow/index.js';
 import { audit, updateInitiative } from './context.js';
 import { nextStage } from './plan.js';
 import { startStageRun } from './stage-runs.js';
@@ -63,7 +64,37 @@ export async function approveStage(tx, deps, actor, approval) {
     },
     { now: deps.now },
   );
+  await supersedeWaitingRuns(tx, deps, actor, approval);
   await handOff(tx, deps, actor, approval);
+}
+
+/**
+ * Supersede later runs left `upstream_changed` by a reopen of this stage: the hand-off then
+ * starts the next stage afresh from the new approval (`supersededOnApproval`).
+ * @param {import('pg').PoolClient} tx Transaction.
+ * @param {WorkflowDeps} deps Dependencies.
+ * @param {Actor} actor Who approved.
+ * @param {ApprovalContext} approval What was approved.
+ * @returns {Promise<void>}
+ */
+async function supersedeWaitingRuns(tx, deps, actor, { initiative, stage }) {
+  const { rows: runs } = await tx.query(
+    `SELECT id, stage_key AS "stageKey", attempt, state FROM stage_runs WHERE initiative_id = $1`,
+    [initiative.id],
+  );
+  const ids = supersededOnApproval(deps.stages, runs, stage.key);
+  if (ids.length === 0) {
+    return;
+  }
+  await tx.query(
+    `UPDATE stage_runs SET state = 'superseded', completed_at = $2 WHERE id = ANY($1)`,
+    [ids, deps.now()],
+  );
+  for (const id of ids) {
+    audit(tx, deps, actor, 'stage_run.superseded', { type: 'stage_run', id }, initiative.id, {
+      reapprovedStageKey: stage.key,
+    });
+  }
 }
 
 /**

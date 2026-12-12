@@ -171,7 +171,9 @@ export async function getInbox(deps, principal) {
  * @property {string} initiativeId Its Initiative.
  * @property {string} requesterId Who raised the Initiative.
  * @property {string} stageKey Stage the artifact belongs to.
- * @property {string} stageRunState Its stage run's state; only an active run takes new versions.
+ * @property {string} stageRunState Its stage run's state; an active run takes new versions.
+ * @property {boolean} reopensReview Saving a version reopens review: the run is the latest
+ *   approved attempt of its stage, and the Initiative is not cancelled.
  * @property {(VersionView & { createdByName: string | null })[]} versions Oldest first, with each
  *   author's name when a signed-in person wrote it.
  */
@@ -185,7 +187,10 @@ export async function getInbox(deps, principal) {
  */
 export async function listVersions(deps, artifactId) {
   const artifact = await deps.pool.query(
-    `SELECT a.type, a.title, a.initiative_id, i.requester_id, r.stage_key, r.state
+    `SELECT a.type, a.title, a.initiative_id, i.requester_id, r.stage_key, r.state,
+         (r.state = 'approved' AND i.status <> 'cancelled' AND NOT EXISTS (
+           SELECT 1 FROM stage_runs later WHERE later.initiative_id = r.initiative_id
+             AND later.stage_key = r.stage_key AND later.attempt > r.attempt)) AS reopens_review
        FROM artifacts a JOIN stage_runs r ON r.id = a.stage_run_id
        JOIN initiatives i ON i.id = a.initiative_id WHERE a.id = $1`,
     [artifactId],
@@ -208,6 +213,7 @@ export async function listVersions(deps, artifactId) {
     requesterId: found.requester_id,
     stageKey: found.stage_key,
     stageRunState: found.state,
+    reopensReview: found.reopens_review,
     versions: rows.map((row) => ({ ...toVersionView(row), createdByName: row.created_by_name })),
   };
 }

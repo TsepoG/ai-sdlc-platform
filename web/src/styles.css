@@ -125,3 +125,8 @@ p del {
   gap: 0.5rem;
   align-items: flex-start;
 }
+.warning {
+  padding: 0.5rem;
+  border-left: 4px solid #c8a600;
+  background: #fffbe6;
+}

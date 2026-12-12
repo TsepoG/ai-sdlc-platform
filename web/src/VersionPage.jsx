@@ -2,6 +2,9 @@
 import { useId, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { authorOf } from './author.js';
+
+/** Shown wherever an edit would reopen an approved stage's review. */
+export const REOPEN_WARNING = 'Saving reopens review of this stage.';
 import { Content } from './Markdown.jsx';
 import { Status } from './Status.jsx';
 import { useApi } from './use-api.js';
@@ -46,6 +49,9 @@ function VersionWithHistory({ version }) {
         )}
         {history?.canEdit === true ? <Link to={`/versions/${version.id}/edit`}>Edit</Link> : null}
       </p>
+      {history?.canEdit === true && history.reopensReview ? (
+        <p className="warning">This stage is approved. {REOPEN_WARNING}</p>
+      ) : null}
       <Content content={version.content} format={version.format} />
       <Status load={load} />
       {history === null ? null : <History history={history} current={version} />}

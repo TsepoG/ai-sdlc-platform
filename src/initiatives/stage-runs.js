@@ -103,11 +103,17 @@ export async function enqueueAgentDraft(tx, deps, cycle) {
  * @param {import('pg').PoolClient} tx Transaction.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {Actor} actor Who caused it.
- * @param {{ initiative: InitiativeRow, stage: StageDefinition, inputPackageId: string | null }} start
- *   The Initiative, the stage and the approved upstream package it starts from.
- * @returns {Promise<string>} The new stage run ID.
+ * @param {{ initiative: InitiativeRow, stage: StageDefinition, inputPackageId: string | null, draft?: boolean }} start
+ *   The Initiative, the stage, the approved upstream package it starts from, and whether the
+ *   agent drafts (default yes; a reopened stage keeps the person's edit and does not re-draft).
+ * @returns {Promise<{ id: string, attempt: number }>} The new stage run and its attempt number.
  */
-export async function startStageRun(tx, deps, actor, { initiative, stage, inputPackageId }) {
+export async function startStageRun(
+  tx,
+  deps,
+  actor,
+  { initiative, stage, inputPackageId, draft = true },
+) {
   const { rows } = await tx.query(
     `INSERT INTO stage_runs (initiative_id, stage_key, attempt, state, config_version,
        input_package_id, started_at)
@@ -118,13 +124,15 @@ export async function startStageRun(tx, deps, actor, { initiative, stage, inputP
   );
   const { id: stageRunId, attempt } = rows[0];
   await insertCycle(tx, deps, { stageRunId, stage, flags: initiative.flags, cycle: 1 });
-  await enqueueAgentDraft(tx, deps, {
-    initiativeId: initiative.id,
-    stageRunId,
-    stage,
-    flags: initiative.flags,
-    cycle: 1,
-  });
+  if (draft) {
+    await enqueueAgentDraft(tx, deps, {
+      initiativeId: initiative.id,
+      stageRunId,
+      stage,
+      flags: initiative.flags,
+      cycle: 1,
+    });
+  }
   for (const type of stage.outputs) {
     await tx.query(
       'INSERT INTO artifacts (initiative_id, stage_run_id, type, title) VALUES ($1, $2, $3, $4)',
@@ -144,7 +152,7 @@ export async function startStageRun(tx, deps, actor, { initiative, stage, inputP
       inputPackageId,
     },
   );
-  return stageRunId;
+  return { id: stageRunId, attempt };
 }
 
 /**

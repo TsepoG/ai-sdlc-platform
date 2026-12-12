@@ -116,6 +116,7 @@
  * @property {string} title Artifact title.
  * @property {string} initiativeId Its Initiative.
  * @property {boolean} canEdit Whether the reader may save a new version now.
+ * @property {boolean} reopensReview Whether saving reopens review of an approved stage.
  * @property {VersionSummary[]} versions Oldest first.
  */
 
