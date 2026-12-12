@@ -186,7 +186,7 @@ describe('deciding a gate', () => {
       },
     );
 
-    await userEvent.click(run.getByLabelText('Reject'));
+    await userEvent.click(run.getByLabelText('Reject (cancels the Initiative)'));
     await userEvent.click(run.getByRole('button', { name: 'Decide' }));
 
     expect((await run.findByRole('alert')).textContent).toMatch(message);

@@ -202,7 +202,7 @@ export function DecidePanel({ gate, packageHash, reload }) {
         {[
           ['approve', 'Approve'],
           ['request_changes', 'Request changes'],
-          ['reject', 'Reject'],
+          ['reject', 'Reject (cancels the Initiative)'],
         ].map(([value, label]) => (
           <label key={value} className="inline">
             <input
