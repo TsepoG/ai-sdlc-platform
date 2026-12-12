@@ -68,6 +68,12 @@ const MS_PER_HOUR = 3_600_000;
  */
 
 /**
+ * @typedef {object} NotificationConfig
+ * @property {'log' | 'teams'} notifier Where notifications go.
+ * @property {string | undefined} teamsWebhookUrl Teams workflow webhook URL; a secret, never logged.
+ */
+
+/**
  * @typedef {object} Config
  * @property {'development' | 'test' | 'production'} nodeEnv Runtime mode.
  * @property {number} port HTTP listen port.
@@ -87,6 +93,7 @@ const MS_PER_HOUR = 3_600_000;
  *   decide a gate besides people without its role: nobody, its editors, or its editors and submitter.
  * @property {WorkerConfig} worker Background job worker settings.
  * @property {'synthetic' | 'live'} dataClass What data this environment may hold (ADR 0009).
+ * @property {NotificationConfig} notifications Where notifications go.
  * @property {AiConfig} ai Model provider settings.
  */
 
@@ -169,6 +176,10 @@ export function loadConfig(source = process.env) {
       leaseMs: env.WORKER_LEASE_MS,
     }),
     dataClass: env.DATA_CLASS,
+    notifications: Object.freeze({
+      notifier: env.NOTIFIER,
+      teamsWebhookUrl: env.TEAMS_WEBHOOK_URL,
+    }),
     ai: Object.freeze({
       allowExternalModel: env.ALLOW_EXTERNAL_MODEL,
       anthropicApiKey: env.ANTHROPIC_API_KEY,

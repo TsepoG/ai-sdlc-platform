@@ -38,6 +38,7 @@ export const testConfig = {
   },
   separationOfDuties: 'off',
   dataClass: 'synthetic',
+  notifications: { notifier: 'log', teamsWebhookUrl: undefined },
   worker: {
     enabled: false,
     pollIntervalMs: 1000,

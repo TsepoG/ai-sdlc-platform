@@ -261,3 +261,14 @@ export class AgentRunError extends RetryableError {
   /** @override */
   static code = 'AGENT_RUN_FAILED';
 }
+
+/**
+ * A notification could not be delivered (the channel answered with an error, or did not answer).
+ * The message names the status, never the webhook URL or the card.
+ */
+export class NotificationError extends FixedAppError {
+  /** @override */
+  static statusCode = HTTP_BAD_GATEWAY;
+  /** @override */
+  static code = 'NOTIFICATION_FAILED';
+}

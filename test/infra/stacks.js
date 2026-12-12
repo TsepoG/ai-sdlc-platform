@@ -17,6 +17,7 @@ export function platformStacks(platformEnv, imageTag = 'abc1234', domain = undef
     platformEnv,
     imageTag,
     anthropicApiKeySecret: secrets.anthropicApiKey,
+    teamsWebhookUrlSecret: secrets.teamsWebhookUrl,
     domain,
   });
   return { platform, secrets };

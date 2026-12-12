@@ -42,6 +42,8 @@ const CONTENT_KEY_PREFIX = 'sha256/';
  * @property {string} imageTag Image tag (commit SHA) to run from the registry.
  * @property {import('aws-cdk-lib/aws-secretsmanager').ISecret} anthropicApiKeySecret The model
  *   API key, from the long-lived secrets stack.
+ * @property {import('aws-cdk-lib/aws-secretsmanager').ISecret} teamsWebhookUrlSecret The Teams
+ *   workflow URL notifications are posted to, from the long-lived secrets stack.
  * @property {import('./domain.js').DomainSettings} [domain] Domain to serve HTTPS on; without it
  *   the load balancer serves plain HTTP (synth only: deploys refuse to run without a domain).
  * @property {SignInSettings} [identity] Who may sign in, from the identity stack. With a domain,
@@ -129,7 +131,15 @@ export class PlatformStack extends Stack {
   constructor(
     scope,
     id,
-    { platformEnv, imageTag, anthropicApiKeySecret, domain, identity, ...stackProps },
+    {
+      platformEnv,
+      imageTag,
+      anthropicApiKeySecret,
+      teamsWebhookUrlSecret,
+      domain,
+      identity,
+      ...stackProps
+    },
   ) {
     super(scope, id, stackProps);
     const settings = ENV_SETTINGS[platformEnv];
@@ -203,6 +213,7 @@ export class PlatformStack extends Stack {
           DATA_CLASS: settings.dataClass,
           ALLOW_EXTERNAL_MODEL: String(settings.externalModel),
           BRIEF_MODEL,
+          NOTIFIER: 'teams',
           ...signIn.environment,
         },
         // Individual fields, never the whole JSON; ECS's execution role reads them at start-up,
@@ -215,6 +226,9 @@ export class PlatformStack extends Stack {
           DATABASE_PASSWORD: EcsSecret.fromSecretsManager(dbSecret, 'password'),
           // Used only where ALLOW_EXTERNAL_MODEL is true (dev); a placeholder value means the stub.
           ANTHROPIC_API_KEY: EcsSecret.fromSecretsManager(anthropicApiKeySecret),
+          // Until it is set by hand the placeholder is not an https URL, so notifications go to
+          // the log (one warning at start-up).
+          TEAMS_WEBHOOK_URL: EcsSecret.fromSecretsManager(teamsWebhookUrlSecret),
           ...signIn.secrets,
         },
       },

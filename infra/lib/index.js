@@ -12,5 +12,9 @@ export {
 } from './identity-stack.js';
 export { PlatformStack, signInSettings } from './platform-stack.js';
 export { RegistryStack } from './registry-stack.js';
-export { anthropicApiKeySecretName, SecretsStack } from './secrets-stack.js';
+export {
+  anthropicApiKeySecretName,
+  SecretsStack,
+  teamsWebhookUrlSecretName,
+} from './secrets-stack.js';
 export * from './constants.js';

@@ -82,6 +82,19 @@ describe('PlatformStack', () => {
     expect(JSON.stringify(environment)).not.toContain('ANTHROPIC_API_KEY');
   });
 
+  it('sends notifications to Teams, with the URL injected from the secrets stack', () => {
+    const template = synth('platform-dev');
+
+    const [task] = Object.values(template.findResources('AWS::ECS::TaskDefinition'));
+    const [container] = task.Properties.ContainerDefinitions;
+    expect(container.Environment).toContainEqual({ Name: 'NOTIFIER', Value: 'teams' });
+    /** @type {Array<{ Name: string, ValueFrom: unknown }>} */
+    const secrets = container.Secrets;
+    const url = secrets.find((secret) => secret.Name === 'TEAMS_WEBHOOK_URL');
+    expect(JSON.stringify(url?.ValueFrom)).toContain('TeamsWebhookUrl');
+    expect(JSON.stringify(container.Environment)).not.toContain('TEAMS_WEBHOOK_URL');
+  });
+
   it('lets only the execution role read the key, at start-up', () => {
     const template = synth('platform-dev');
 

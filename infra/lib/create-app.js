@@ -62,6 +62,7 @@ export function createApp(app = new App()) {
       platformEnv: env,
       imageTag: contextString(app, 'imageTag', PLACEHOLDER_IMAGE_TAG),
       anthropicApiKeySecret: secrets.anthropicApiKey,
+      teamsWebhookUrlSecret: secrets.teamsWebhookUrl,
       domain,
       identity: {
         issuerUrl: identity.issuerUrl,
