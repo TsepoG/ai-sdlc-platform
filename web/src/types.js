@@ -127,3 +127,10 @@
  */
 
 export {};
+
+/**
+ * @typedef {object} PlatformInfo
+ * @property {'synthetic' | 'live'} dataClass What data the environment may hold.
+ * @property {boolean} externalModel Whether drafts go to an external model.
+ * @property {boolean} dataConfirmationRequired Whether a new request needs the data confirmation.
+ */

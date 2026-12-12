@@ -1,5 +1,5 @@
 // @ts-check
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_INBOX, fakeApi, INITIATIVE, OWNER, renderApp } from './render.jsx';
@@ -128,10 +128,16 @@ describe('Initiatives list', () => {
   });
 });
 
+/** Platform facts where no confirmation is needed (no external model). */
+const NO_MODEL = { dataClass: 'synthetic', externalModel: false, dataConfirmationRequired: false };
+/** Platform facts on dev: synthetic data, drafts go to the model. */
+const ON_DEV = { dataClass: 'synthetic', externalModel: true, dataConfirmationRequired: true };
+
 describe('new request', () => {
   it('creates the Initiative without empty notes, then opens it', async () => {
     const calls = fakeApi({
       'GET /me': { body: OWNER },
+      'GET /platform-info': { body: NO_MODEL },
       'POST /initiatives': { status: 201, body: { id: 'i-9', key: 'INI-0009' } },
       'GET /initiatives/i-9': {
         body: { ...INITIATIVE, id: 'i-9', key: 'INI-0009', title: 'Faster sign-up' },
@@ -155,6 +161,7 @@ describe('new request', () => {
   it('sends notes when given, and shows why the server refused', async () => {
     const calls = fakeApi({
       'GET /me': { body: OWNER },
+      'GET /platform-info': { body: NO_MODEL },
       'POST /initiatives': {
         status: 403,
         body: {
@@ -184,6 +191,59 @@ describe('new request', () => {
     expect(
       /** @type {HTMLButtonElement} */ (screen.getByRole('button', { name: 'Create' })).disabled,
     ).toBe(false);
+  });
+});
+
+describe('data confirmation on dev', () => {
+  it('shows the banner on every page and needs the tick before creating', async () => {
+    const calls = fakeApi({
+      'GET /me': { body: OWNER },
+      'GET /platform-info': { body: ON_DEV },
+      'POST /initiatives': { status: 201, body: { id: 'i-9', key: 'INI-0009' } },
+      'GET /initiatives/i-9': { body: { ...INITIATIVE, id: 'i-9', key: 'INI-0009' } },
+    });
+    renderApp('/initiatives/new');
+    const user = userEvent.setup();
+
+    expect((await screen.findByRole('note')).textContent).toBe(
+      'Dev: synthetic data only. Drafts are sent to Anthropic.',
+    );
+    await user.type(await screen.findByLabelText('Title'), 'T');
+    await user.type(screen.getByLabelText('Business request'), 'R');
+    const create = /** @type {HTMLButtonElement} */ (
+      screen.getByRole('button', { name: 'Create' })
+    );
+    expect(create.disabled).toBe(true);
+    await user.click(
+      screen.getByLabelText('This request contains no client, company or personal data'),
+    );
+    await user.click(create);
+
+    await screen.findByRole('heading', { name: 'INI-0009 Synthetic' });
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
+      title: 'T',
+      request: 'R',
+      dataConfirmed: true,
+    });
+  });
+
+  it('shows no banner and no tick box where no confirmation is needed', async () => {
+    fakeApi({ 'GET /me': { body: OWNER }, 'GET /platform-info': { body: NO_MODEL } });
+    renderApp('/initiatives/new');
+
+    await screen.findByLabelText('Title');
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('still asks for the tick when the platform facts cannot be read', async () => {
+    fakeApi({ 'GET /me': { body: OWNER } });
+    renderApp('/initiatives/new');
+
+    expect(
+      await screen.findByLabelText('This request contains no client, company or personal data'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });
 

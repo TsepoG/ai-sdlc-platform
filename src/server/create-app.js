@@ -142,13 +142,14 @@ export async function createApp(deps) {
     }
     throw error;
   }
+  const dataPolicy = dataPolicyOf(config);
   const workflow = createWorkflowService({
     pool,
     stages,
     contentStore,
     separationOfDuties: config.separationOfDuties,
     permissions,
-    dataPolicy: dataPolicyOf(config),
+    dataPolicy,
   });
   const lifetimes = { idleMs: config.auth.sessionIdleMs, maxMs: config.auth.sessionMaxMs };
   const auth = createAuthService({ pool, lifetimes });
@@ -188,6 +189,11 @@ export async function createApp(deps) {
     auth,
     oidc,
     webRoot: await findWebApp(config.webDistDir, logger),
+    platformInfo: {
+      dataClass: dataPolicy.dataClass,
+      externalModel: agents.externalModelActive,
+      dataConfirmationRequired: dataPolicy.confirmationRequired,
+    },
   });
   if (config.worker.enabled) {
     worker.start();
