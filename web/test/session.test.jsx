@@ -34,6 +34,18 @@ describe('signing in', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(message);
   });
 
+  it.each(['unknown', 'constructor'])('shows no error for the code %s', async (code) => {
+    fakeApi({
+      'GET /me': SIGNED_OUT,
+      'GET /auth/methods': { body: { provider: true, devSignIn: false } },
+    });
+    renderApp(`/?signInError=${code}`);
+
+    await screen.findByRole('link', { name: 'Sign in' });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('signs in locally with the dev form, with the roles ticked, then shows the inbox', async () => {
     let signedIn = false;
     const calls = fakeApi({
