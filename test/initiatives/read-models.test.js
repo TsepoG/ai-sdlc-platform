@@ -338,6 +338,96 @@ describe('agent status on the Initiative', () => {
   });
 });
 
+describe('what the web app shows on the Initiative', () => {
+  it('names the requester, marks stage outputs and lists each run’s questions', async () => {
+    const id = await raise();
+    const { artifactId } = await nfrsOf(id);
+    const version = await harness.service.saveVersion(artifactId, { content: 'NFRs' }, AUTHOR);
+    const question = await harness.service.addOpenQuestion(
+      version.id,
+      { text: 'Which markets?', blocking: true },
+      REVIEWER,
+    );
+
+    const view = await harness.service.getInitiative(id, READER);
+    const run = await activeRun(harness, id, 'brief');
+
+    expect(view.requesterId).toBe(AUTHOR.id);
+    expect(run.artifacts.filter((artifact) => artifact.isOutput).map((a) => a.type)).toEqual(
+      expect.arrayContaining(['feature-hypothesis', 'user-journeys', 'nfrs', 'epics']),
+    );
+    expect(run.artifacts.some((artifact) => !artifact.isOutput)).toBe(true);
+    expect(run.questions).toEqual([
+      {
+        id: question.id,
+        versionId: version.id,
+        artifactId,
+        text: 'Which markets?',
+        blocking: true,
+        status: 'open',
+        answer: null,
+      },
+    ]);
+  });
+
+  it('says which actions each stage run allows the reader', async () => {
+    const id = await raise();
+    const requester = withRoles(AUTHOR, ['requester']);
+    const other = withRoles({ type: 'user', id: 'u-other-requester' }, ['requester']);
+
+    const allowed = async (/** @type {import('./harness.js').Principal} */ who) => {
+      const view = await harness.service.getInitiative(id, who);
+      return view.stageRuns.find((run) => run.stageKey === 'brief')?.allowed;
+    };
+
+    expect(await allowed(requester)).toMatchObject({
+      'version.save': true,
+      'package.submit': true,
+      'agent.rerun': false,
+      'question.answer': true,
+    });
+    expect(await allowed(other)).toMatchObject({ 'version.save': false, 'package.submit': false });
+    expect(await allowed(STRANGER)).toMatchObject({ 'version.save': true, 'agent.rerun': true });
+    expect(await allowed(READER)).toMatchObject({
+      'version.save': false,
+      'question.answer': false,
+    });
+  });
+
+  it('says whether the reader may save a new version of the artifact', async () => {
+    const id = await raise();
+    const { artifactId } = await nfrsOf(id);
+
+    const canEdit = async (/** @type {import('./harness.js').Principal} */ who) =>
+      (await harness.service.listVersions(artifactId, who)).canEdit;
+
+    expect(await canEdit(withRoles(AUTHOR, ['requester']))).toBe(true);
+    expect(await canEdit(withRoles({ type: 'user', id: 'u-x' }, ['requester']))).toBe(false);
+    expect(await canEdit(READER)).toBe(false);
+
+    const { gateRunId, packageHash } = await draftAndSubmit(harness, id, 'brief');
+    expect(await canEdit(STRANGER)).toBe(true);
+    await harness.service.decide(
+      /** @type {string} */ (gateRunId),
+      { outcome: 'approve', packageHash },
+      REVIEWER,
+    );
+    expect(await canEdit(STRANGER)).toBe(false);
+  });
+
+  it('lists what a principal’s roles allow anywhere, leaving out conditional entries', async () => {
+    const requester = await harness.service.permissionsFor(withRoles(AUTHOR, ['requester']));
+    const reader = await harness.service.permissionsFor(READER);
+
+    expect(requester).toMatchObject({
+      read: true,
+      'initiative.create': true,
+      'version.save': false,
+    });
+    expect(reader).toMatchObject({ read: true, 'initiative.create': false });
+  });
+});
+
 describe('agentStatus', () => {
   const run = {
     paused: false,

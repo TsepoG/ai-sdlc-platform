@@ -84,9 +84,38 @@ export const BRIEF_RUN = {
     { id: 'g-1', packageId: 'p-1', approverRole: 'product-owner', state: 'open', dueAt: null },
   ],
   artifacts: [
-    { id: 'a-1', type: 'nfrs', title: 'NFRs', latestVersionId: 'v-2', latestNumber: 2 },
-    { id: 'a-2', type: 'epics', title: 'Epics', latestVersionId: null, latestNumber: null },
+    {
+      id: 'a-0',
+      type: 'request',
+      title: 'Request',
+      isOutput: false,
+      latestVersionId: 'v-0',
+      latestNumber: 1,
+    },
+    {
+      id: 'a-1',
+      type: 'nfrs',
+      title: 'NFRs',
+      isOutput: true,
+      latestVersionId: 'v-2',
+      latestNumber: 2,
+    },
+    {
+      id: 'a-2',
+      type: 'epics',
+      title: 'Epics',
+      isOutput: true,
+      latestVersionId: null,
+      latestNumber: null,
+    },
   ],
+  questions: [],
+  allowed: {
+    'version.save': true,
+    'package.submit': true,
+    'agent.rerun': true,
+    'question.answer': true,
+  },
   packages: [{ id: 'p-1', packageHash: 'ab'.repeat(32), status: 'submitted', versionIds: ['v-2'] }],
   agent: {
     status: 'succeeded',
@@ -110,6 +139,7 @@ export const INITIATIVE = {
   title: 'Synthetic',
   status: 'active',
   currentStageKey: 'brief',
+  requesterId: 'u-owner',
   flags: {},
   stageRuns: [BRIEF_RUN],
 };

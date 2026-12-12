@@ -146,6 +146,13 @@ describe('workflow routes', () => {
     });
   });
 
+  it('says what the caller’s roles allow (200)', async () => {
+    const response = await send('GET', '/me/permissions', REVIEWER);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ read: true, 'initiative.create': true });
+  });
+
   it('serves the version history and a diff (200)', async () => {
     const saved = await send('POST', `/artifacts/${state.artifactId}/versions`, AUTHOR, {
       content: '# Epics\nOne more.\n',
@@ -257,6 +264,7 @@ describe('workflow route errors', () => {
   it.each([
     '/initiatives',
     '/me/inbox',
+    '/me/permissions',
     `/artifacts/${UNKNOWN_ID}/versions`,
     `/versions/${UNKNOWN_ID}/diff/${UNKNOWN_ID}`,
   ])('refuses GET %s without identity with 401', async (url) => {

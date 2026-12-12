@@ -12,6 +12,7 @@ import {
 import { createInitiative } from './create.js';
 import { decide } from './decide.js';
 import { submitPackage } from './packages.js';
+import { can, PERMISSION_ACTIONS } from '../workflow/index.js';
 import { authorise } from './permissions.js';
 import { getInitiative, getTimeline } from './queries.js';
 import { diffVersions, getInbox, listInitiatives, listVersions } from './read-models.js';
@@ -75,8 +76,9 @@ import { getVersion, saveVersion } from './versions.js';
  *   Answer an open question.
  * @property {(versionId: string, input: { body: string, anchor?: Record<string, unknown> }, principal: Principal) => Promise<{ id: string }>} addComment
  *   Comment on a version.
- * @property {(initiativeId: string, principal: Principal) => Promise<InitiativeView>} getInitiative
- *   Read an Initiative with its stage runs.
+ * @property {(initiativeId: string, principal: Principal) => Promise<InitiativeForReader>} getInitiative
+ *   Read an Initiative with its stage runs, each saying which actions the matrix gives the
+ *   principal there (for the web app; the service still checks every call).
  * @property {(initiativeId: string, principal: Principal) => Promise<import('../audit/index.js').StoredAuditEvent[]>} getTimeline
  *   The Initiative's audit trail.
  * @property {(stageRunId: string, principal: Principal) => Promise<{ jobId: string }>} requestAgentRun
@@ -85,8 +87,11 @@ import { getVersion, saveVersion } from './versions.js';
  *   A page of Initiatives, most recently updated first.
  * @property {(principal: Principal) => Promise<Inbox>} getInbox
  *   What is waiting for the principal.
- * @property {(artifactId: string, principal: Principal) => Promise<import('./read-models.js').VersionHistory>} listVersions
- *   An artifact's version history.
+ * @property {(artifactId: string, principal: Principal) => Promise<import('./read-models.js').VersionHistory & { canEdit: boolean }>} listVersions
+ *   An artifact's version history, and whether the principal may save a new version of it now.
+ * @property {(principal: Principal) => Promise<Record<string, boolean>>} permissionsFor
+ *   Which actions the principal's roles allow anywhere (conditional entries count as not
+ *   allowed, since they depend on the target).
  * @property {(fromId: string, toId: string, principal: Principal) => Promise<VersionDiff>} diffVersions
  *   A line diff of two versions of the same artifact.
  */
@@ -140,6 +145,26 @@ function actorOf({ type, id }) {
 }
 
 /**
+ * @typedef {import('./queries.js').StageRunView & { allowed: Record<string, boolean> }} StageRunForReader
+ *   A stage run, with which actions the matrix gives the reader there.
+ * @typedef {Omit<InitiativeView, 'stageRuns'> & { stageRuns: StageRunForReader[] }} InitiativeForReader
+ *   An Initiative as one reader sees it.
+ */
+
+/**
+ * Which actions the matrix gives a principal in a context.
+ * @param {import('../workflow/index.js').PermissionMatrix} matrix Permission matrix.
+ * @param {Principal} principal Principal.
+ * @param {import('../workflow/index.js').PermissionContext} context Facts about the target.
+ * @returns {Record<string, boolean>} Action → allowed.
+ */
+function allowedActions(matrix, principal, context) {
+  return Object.fromEntries(
+    PERMISSION_ACTIONS.map((action) => [action, can(matrix, action, principal.roles, context)]),
+  );
+}
+
+/**
  * Bind every operation to its dependencies, behind its permission check.
  * @param {import('./decide.js').DecideDeps & { permissions: import('../workflow/index.js').PermissionMatrix }} deps
  *   Dependencies and the permission matrix.
@@ -189,14 +214,37 @@ function bindService(deps) {
         addComment(deps, versionId, input, actorOf(principal)),
       ),
     getInitiative: (initiativeId, principal) =>
-      guarded(principal, 'read', undefined, () => getInitiative(deps, initiativeId)),
+      guarded(principal, 'read', undefined, async () => {
+        const view = await getInitiative(deps, initiativeId);
+        const creator = view.requesterId === principal.id;
+        return {
+          ...view,
+          stageRuns: view.stageRuns.map((run) => ({
+            ...run,
+            allowed: allowedActions(deps.permissions, principal, {
+              creator,
+              stage: run.stageKey,
+            }),
+          })),
+        };
+      }),
     getTimeline: (initiativeId, principal) =>
       guarded(principal, 'read', undefined, () => getTimeline(deps, initiativeId)),
     listInitiatives: (page, principal) =>
       guarded(principal, 'read', undefined, () => listInitiatives(deps, page)),
     getInbox: (principal) => guarded(principal, 'read', undefined, () => getInbox(deps, principal)),
     listVersions: (artifactId, principal) =>
-      guarded(principal, 'read', undefined, () => listVersions(deps, artifactId)),
+      guarded(principal, 'read', undefined, async () => {
+        const history = await listVersions(deps, artifactId);
+        const context = { creator: history.requesterId === principal.id, stage: history.stageKey };
+        return {
+          ...history,
+          canEdit:
+            history.stageRunState === 'active' &&
+            can(deps.permissions, 'version.save', principal.roles, context),
+        };
+      }),
+    permissionsFor: async (principal) => allowedActions(deps.permissions, principal, {}),
     diffVersions: (fromId, toId, principal) =>
       guarded(principal, 'read', undefined, () => diffVersions(deps, fromId, toId)),
     requestAgentRun: (stageRunId, principal) =>

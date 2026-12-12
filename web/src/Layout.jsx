@@ -1,6 +1,7 @@
 // @ts-check
 import { NavLink } from 'react-router';
 import { signOut } from './api.js';
+import { useApi } from './use-api.js';
 
 /**
  * The frame around every signed-in screen: navigation, who is signed in, and sign-out.
@@ -9,6 +10,10 @@ import { signOut } from './api.js';
  * @returns {import('react').ReactElement} The layout.
  */
 export function Layout({ me, children }) {
+  const permissions = useApi('/me/permissions');
+  const mayCreate =
+    permissions.status === 'ready' &&
+    /** @type {Record<string, boolean>} */ (permissions.data)['initiative.create'] === true;
   return (
     <>
       <header className="top">
@@ -20,7 +25,7 @@ export function Layout({ me, children }) {
           <NavLink to="/initiatives" end>
             Initiatives
           </NavLink>
-          <NavLink to="/initiatives/new">New request</NavLink>
+          {mayCreate ? <NavLink to="/initiatives/new">New request</NavLink> : null}
         </nav>
         <span className="who">
           {me.name} <small>({me.roles.join(', ')})</small>

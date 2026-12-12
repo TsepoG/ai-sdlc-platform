@@ -15,6 +15,7 @@ import { AGENT_RUN_JOB_TYPE } from '../jobs/index.js';
  * @property {string} status Status.
  * @property {string} currentStageKey Current stage.
  * @property {Record<string, boolean>} flags Flags.
+ * @property {string} requesterId Who raised it.
  * @property {StageRunView[]} stageRuns Stage runs, oldest first.
  */
 
@@ -29,12 +30,25 @@ import { AGENT_RUN_JOB_TYPE } from '../jobs/index.js';
  *   Step runs of every cycle, in order.
  * @property {{ id: string, stepRunId: string, packageId: string, approverRole: string, state: string, dueAt: string | null }[]} gates
  *   Gate runs.
- * @property {{ id: string, type: string, title: string, latestVersionId: string | null, latestNumber: number | null }[]} artifacts
- *   Artifacts with their latest version.
+ * @property {{ id: string, type: string, title: string, isOutput: boolean, latestVersionId: string | null, latestNumber: number | null }[]} artifacts
+ *   Artifacts with their latest version; `isOutput` marks the stage's outputs (the rest are its
+ *   inputs).
+ * @property {QuestionView[]} questions Open questions raised on the run's versions, oldest first.
  * @property {{ id: string, packageHash: string, status: string, versionIds: string[] }[]} packages
  *   Review packages.
  * @property {AgentStatusView | null} agent What the stage agent is doing, or null when it has
  *   never been asked to draft for this run.
+ */
+
+/**
+ * @typedef {object} QuestionView
+ * @property {string} id Question ID.
+ * @property {string} versionId Version it was raised on.
+ * @property {string} artifactId That version's artifact.
+ * @property {string} text The question.
+ * @property {boolean} blocking Whether it blocks submission.
+ * @property {'open' | 'answered'} status Status.
+ * @property {string | null} answer The answer, once given.
  */
 
 /**
@@ -107,7 +121,8 @@ export function getInitiative(deps, initiativeId) {
   // One snapshot, so the stage runs, steps, gates and packages always agree with each other.
   return withReadSnapshot(deps.pool, async (db) => {
     const { rows } = await db.query(
-      'SELECT id, key, title, status, current_stage_key, flags FROM initiatives WHERE id = $1',
+      `SELECT id, key, title, status, current_stage_key, flags, requester_id FROM initiatives
+         WHERE id = $1`,
       [initiativeId],
     );
     if (rows.length === 0) {
@@ -147,6 +162,14 @@ export function getInitiative(deps, initiativeId) {
          WHERE r.initiative_id = $1 GROUP BY p.id ORDER BY p.submitted_at`,
       [initiativeId],
     );
+    const questions = await db.query(
+      `SELECT q.id, q.version_id, q.text, q.blocking, q.status, q.answer, a.id AS artifact_id,
+           a.stage_run_id
+         FROM open_questions q JOIN artifact_versions v ON v.id = q.version_id
+         JOIN artifacts a ON a.id = v.artifact_id
+         WHERE a.initiative_id = $1 ORDER BY q.created_at, q.id`,
+      [initiativeId],
+    );
     const agents = await db.query(
       `SELECT r.id AS stage_run_id,
            EXISTS (SELECT 1 FROM step_runs s WHERE s.stage_run_id = r.id AND s.state = 'paused')
@@ -161,6 +184,7 @@ export function getInitiative(deps, initiativeId) {
          WHERE r.initiative_id = $1`,
       [initiativeId, AGENT_RUN_JOB_TYPE],
     );
+    const outputsByStage = new Map(deps.stages.map((stage) => [stage.key, stage.outputs]));
     const agentByRun = new Map(agents.rows.map((row) => [row.stage_run_id, agentStatus(row)]));
     const initiative = rows[0];
     return {
@@ -170,6 +194,7 @@ export function getInitiative(deps, initiativeId) {
       status: initiative.status,
       currentStageKey: initiative.current_stage_key,
       flags: initiative.flags,
+      requesterId: initiative.requester_id,
       stageRuns: runs.rows.map((run) => ({
         id: run.id,
         stageKey: run.stage_key,
@@ -202,6 +227,7 @@ export function getInitiative(deps, initiativeId) {
             id: artifact.id,
             type: artifact.type,
             title: artifact.title,
+            isOutput: (outputsByStage.get(run.stage_key) ?? []).includes(artifact.type),
             latestVersionId: artifact.version_id,
             latestNumber: artifact.number,
           })),
@@ -212,6 +238,17 @@ export function getInitiative(deps, initiativeId) {
             packageHash: pkg.package_hash,
             status: pkg.status,
             versionIds: pkg.version_ids,
+          })),
+        questions: questions.rows
+          .filter((question) => question.stage_run_id === run.id)
+          .map((question) => ({
+            id: question.id,
+            versionId: question.version_id,
+            artifactId: question.artifact_id,
+            text: question.text,
+            blocking: question.blocking,
+            status: question.status,
+            answer: question.answer,
           })),
         agent: agentByRun.get(run.id) ?? null,
       })),

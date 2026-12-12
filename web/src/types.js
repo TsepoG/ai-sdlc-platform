@@ -73,8 +73,11 @@
  * @property {{ id: string, stepKey: string, stepType: string, cycle: number, state: string }[]} steps
  *   Steps of every cycle.
  * @property {{ id: string, packageId: string, approverRole: string, state: string }[]} gates Gates.
- * @property {{ id: string, type: string, title: string, latestVersionId: string | null, latestNumber: number | null }[]} artifacts
- *   Artifacts with their latest version.
+ * @property {{ id: string, type: string, title: string, isOutput: boolean, latestVersionId: string | null, latestNumber: number | null }[]} artifacts
+ *   Artifacts with their latest version; `isOutput` marks the stage's own outputs.
+ * @property {{ id: string, versionId: string, artifactId: string, text: string, blocking: boolean, status: string, answer: string | null }[]} questions
+ *   Open questions raised on its versions.
+ * @property {Record<string, boolean>} allowed What the permission matrix lets the reader do here.
  * @property {{ id: string, packageHash: string, status: string, versionIds: string[] }[]} packages
  *   Review packages.
  * @property {{ status: string, latestRun: AgentRun | null } | null} agent The stage agent's status.
@@ -87,6 +90,7 @@
  * @property {string} title Title.
  * @property {string} status Status.
  * @property {string} currentStageKey Current stage.
+ * @property {string} requesterId Who raised it.
  * @property {StageRunView[]} stageRuns Stage runs, oldest first.
  */
 
@@ -111,6 +115,7 @@
  * @property {string} type Artifact type.
  * @property {string} title Artifact title.
  * @property {string} initiativeId Its Initiative.
+ * @property {boolean} canEdit Whether the reader may save a new version now.
  * @property {VersionSummary[]} versions Oldest first.
  */
 
