@@ -1,6 +1,6 @@
 # 0005. Anthropic API adapter first, behind an external-model switch
 
-**Status:** Accepted (2026-12-10) for Phase 03. The provider route for real data stays open (see below).
+**Status:** Accepted (2026-12-10) for Phase 03. The provider route for real data stays open (see below). The deployed refusal is replaced by ADR 0009 (real model on platform dev, synthetic data only).
 
 ## Context
 
