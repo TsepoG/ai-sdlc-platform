@@ -34,8 +34,8 @@ export class SecretsStack extends Stack {
     this.anthropicApiKey = new Secret(this, 'AnthropicApiKey', {
       secretName: anthropicApiKeySecretName(platformEnv),
       description:
-        'Anthropic API key for the stage agents. Set by hand. Unused while ALLOW_EXTERNAL_MODEL ' +
-        'is false, which it is in every deployed environment until security signs off (ADR 0005).',
+        'Anthropic API key for the stage agents. Set by hand. Used only where ' +
+        'ALLOW_EXTERNAL_MODEL is true (dev, synthetic data only; ADR 0009).',
       removalPolicy: RemovalPolicy.RETAIN,
     });
   }

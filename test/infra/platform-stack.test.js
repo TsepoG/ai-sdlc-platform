@@ -56,18 +56,17 @@ describe('PlatformStack', () => {
     expect(JSON.stringify(template.toJSON())).toContain(':deadbeef');
   });
 
-  it.each(/** @type {const} */ (['platform-dev', 'platform-prod']))(
-    'keeps external model calls off in %s',
-    (platformEnv) => {
-      const template = synth(platformEnv);
+  it.each([
+    ['platform-dev', 'synthetic', 'true'],
+    ['platform-prod', 'live', 'false'],
+  ])('sets %s to %s data with ALLOW_EXTERNAL_MODEL=%s', (platformEnv, dataClass, allow) => {
+    const template = synth(/** @type {'platform-dev' | 'platform-prod'} */ (platformEnv));
 
-      const [task] = Object.values(template.findResources('AWS::ECS::TaskDefinition'));
-      expect(task.Properties.ContainerDefinitions[0].Environment).toContainEqual({
-        Name: 'ALLOW_EXTERNAL_MODEL',
-        Value: 'false',
-      });
-    },
-  );
+    const [task] = Object.values(template.findResources('AWS::ECS::TaskDefinition'));
+    const environment = task.Properties.ContainerDefinitions[0].Environment;
+    expect(environment).toContainEqual({ Name: 'DATA_CLASS', Value: dataClass });
+    expect(environment).toContainEqual({ Name: 'ALLOW_EXTERNAL_MODEL', Value: allow });
+  });
 
   it('injects the Anthropic key from the secrets stack, and keeps no key secret of its own', () => {
     const template = synth('platform-dev');

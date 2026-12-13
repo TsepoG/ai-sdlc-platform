@@ -86,6 +86,7 @@ const MS_PER_HOUR = 3_600_000;
  * @property {import('../workflow/index.js').SeparationOfDutiesMode} separationOfDuties Who may not
  *   decide a gate besides people without its role: nobody, its editors, or its editors and submitter.
  * @property {WorkerConfig} worker Background job worker settings.
+ * @property {'synthetic' | 'live'} dataClass What data this environment may hold (ADR 0009).
  * @property {AiConfig} ai Model provider settings.
  */
 
@@ -167,6 +168,7 @@ export function loadConfig(source = process.env) {
       maxAttempts: env.WORKER_MAX_ATTEMPTS,
       leaseMs: env.WORKER_LEASE_MS,
     }),
+    dataClass: env.DATA_CLASS,
     ai: Object.freeze({
       allowExternalModel: env.ALLOW_EXTERNAL_MODEL,
       anthropicApiKey: env.ANTHROPIC_API_KEY,

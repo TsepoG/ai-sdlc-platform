@@ -1,9 +1,14 @@
 // @ts-check
-import { InvalidTransitionError } from '../errors/index.js';
+import { InvalidTransitionError, ValidationError } from '../errors/index.js';
 import { audit, workflowTransaction } from './context.js';
 import { startStageRun } from './stage-runs.js';
 
-/** @import { Actor, WorkflowDeps } from './context.js' */
+/** @import { Actor, DataPolicy, WorkflowDeps } from './context.js' */
+
+/** Used when the service is built without a data policy (tests, local runs without a model). */
+const DEFAULT_DATA_POLICY = /** @type {DataPolicy} */ (
+  Object.freeze({ dataClass: 'synthetic', confirmationRequired: false })
+);
 
 /** Input types the create request carries: the business request and stakeholder notes. */
 const REQUEST_TYPE = 'business-request';
@@ -15,6 +20,8 @@ const NOTES_TYPE = 'stakeholder-notes';
  * @property {string} request The business request.
  * @property {string} [notes] Stakeholder notes.
  * @property {Record<string, boolean>} [flags] Initiative flags, e.g. `{ requiresTdf: true }`.
+ * @property {boolean} [dataConfirmed] The requester confirmed the request holds no client,
+ *   company or personal data (ADR 0009).
  */
 
 /**
@@ -25,8 +32,16 @@ const NOTES_TYPE = 'stakeholder-notes';
  * @param {Actor} actor Who is creating it (the requester).
  * @returns {Promise<{ id: string, key: string }>} The new Initiative's ID and key.
  * @throws {InvalidTransitionError} When the first stage is not enabled.
+ * @throws {ValidationError} When the data confirmation is required and missing.
  */
 export async function createInitiative(deps, input, actor) {
+  const policy = deps.dataPolicy ?? DEFAULT_DATA_POLICY;
+  const dataConfirmed = input.dataConfirmed === true;
+  if (policy.confirmationRequired && !dataConfirmed) {
+    throw new ValidationError(
+      'Confirm that this request contains no client, company or personal data (dataConfirmed: true)',
+    );
+  }
   const first = [...deps.stages].sort((a, b) => a.order - b.order)[0];
   if (!first.enabled) {
     throw new InvalidTransitionError(`The first stage "${first.key}" is not enabled`);
@@ -59,6 +74,8 @@ export async function createInitiative(deps, input, actor) {
         key: initiative.key,
         title: input.title,
         flags,
+        dataClass: policy.dataClass,
+        dataConfirmed,
       },
     );
     const stageRunId = await startStageRun(tx, deps, actor, {

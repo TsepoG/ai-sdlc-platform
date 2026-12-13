@@ -72,6 +72,7 @@ describe('loadConfig', () => {
         oidc: undefined,
       },
       separationOfDuties: 'off',
+      dataClass: 'synthetic',
       worker: {
         enabled: true,
         pollIntervalMs: 1000,
@@ -445,26 +446,75 @@ describe('loadConfig', () => {
       expect(config.ai.anthropicApiKey).toBe(FAKE_API_KEY);
     });
 
-    it.each(['platform-dev', 'platform-prod'])('refuses ALLOW_EXTERNAL_MODEL in %s', (env) => {
-      const error = configErrorFor({
-        ...validEnv,
-        PLATFORM_ENV: env,
-        ALLOW_EXTERNAL_MODEL: 'true',
-        ANTHROPIC_API_KEY: FAKE_API_KEY,
-      });
+    // Every PLATFORM_ENV × DATA_CLASS × NODE_ENV combination (ADR 0009). Platform dev with live
+    // data is refused for its own reason, so it is checked separately below.
+    const combinations = ['local', 'test', 'platform-dev', 'platform-prod'].flatMap((platformEnv) =>
+      ['synthetic', 'live'].flatMap((dataClass) =>
+        ['development', 'test', 'production'].map((nodeEnv) => ({
+          platformEnv,
+          dataClass,
+          nodeEnv,
+          allowed: dataClass === 'synthetic' && platformEnv !== 'platform-prod',
+        })),
+      ),
+    );
 
-      expect(error.message).toContain('ALLOW_EXTERNAL_MODEL');
+    it.each(combinations.filter((each) => each.allowed))(
+      'allows the external model in $platformEnv with $dataClass data and NODE_ENV $nodeEnv',
+      ({ platformEnv, dataClass, nodeEnv }) => {
+        const config = loadConfig({
+          ...validEnv,
+          PLATFORM_ENV: platformEnv,
+          DATA_CLASS: dataClass,
+          NODE_ENV: nodeEnv,
+          ALLOW_EXTERNAL_MODEL: 'true',
+          ANTHROPIC_API_KEY: FAKE_API_KEY,
+        });
+
+        expect(config.ai.allowExternalModel).toBe(true);
+      },
+    );
+
+    it.each(combinations.filter((each) => !each.allowed))(
+      'refuses the external model in $platformEnv with $dataClass data and NODE_ENV $nodeEnv',
+      ({ platformEnv, dataClass, nodeEnv }) => {
+        const error = configErrorFor({
+          ...validEnv,
+          PLATFORM_ENV: platformEnv,
+          DATA_CLASS: dataClass,
+          NODE_ENV: nodeEnv,
+          ALLOW_EXTERNAL_MODEL: 'true',
+          ANTHROPIC_API_KEY: FAKE_API_KEY,
+        });
+
+        expect(error.message).toContain('ALLOW_EXTERNAL_MODEL: can be true only when');
+      },
+    );
+
+    it('defaults DATA_CLASS to synthetic', () => {
+      expect(loadConfig(validEnv).dataClass).toBe('synthetic');
     });
 
-    it('refuses ALLOW_EXTERNAL_MODEL when NODE_ENV is production', () => {
+    it('refuses live data on platform-dev', () => {
       const error = configErrorFor({
         ...validEnv,
-        NODE_ENV: 'production',
-        ALLOW_EXTERNAL_MODEL: 'true',
-        ANTHROPIC_API_KEY: FAKE_API_KEY,
+        PLATFORM_ENV: 'platform-dev',
+        DATA_CLASS: 'live',
       });
 
-      expect(error.message).toContain('ALLOW_EXTERNAL_MODEL');
+      expect(error.message).toContain('DATA_CLASS: must be synthetic on platform-dev');
+    });
+
+    it('accepts live data on platform-prod with the switch off', () => {
+      const config = loadConfig({ ...validEnv, PLATFORM_ENV: 'platform-prod', DATA_CLASS: 'live' });
+
+      expect(config.dataClass).toBe('live');
+    });
+
+    it('refuses an unknown DATA_CLASS', () => {
+      expect(configErrorFor({ ...validEnv, DATA_CLASS: 'anonymised' }).message).toContain(
+        'DATA_CLASS',
+      );
     });
 
     it('requires ANTHROPIC_API_KEY when the switch is on', () => {
@@ -486,7 +536,7 @@ describe('loadConfig', () => {
     it('never echoes the API key in an error', () => {
       const error = configErrorFor({
         ...validEnv,
-        PLATFORM_ENV: 'platform-dev',
+        PLATFORM_ENV: 'platform-prod',
         ALLOW_EXTERNAL_MODEL: 'true',
         ANTHROPIC_API_KEY: FAKE_API_KEY,
       });

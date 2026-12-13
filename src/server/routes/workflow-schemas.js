@@ -46,6 +46,7 @@ export const createInitiativeBody = z.strictObject({
   request: text,
   notes: text.optional(),
   flags: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/), z.boolean()).optional(),
+  dataConfirmed: z.boolean().optional(),
 });
 
 /** POST /artifacts/:id/versions */

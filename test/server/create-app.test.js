@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalContentStore } from '../../src/content/index.js';
 import { ConfigError, RoutingError, StageConfigError } from '../../src/errors/index.js';
 import { loadStages } from '../../src/stages/index.js';
-import { createApp } from '../../src/server/index.js';
+import { createApp, dataPolicyOf } from '../../src/server/index.js';
 import { createTestDatabase } from '../db/test-database.js';
 import { captureLogger, REAL_STAGES_DIR, testConfig } from './helpers.js';
 
@@ -43,6 +43,9 @@ function create(overrides = {}) {
     ...overrides,
   });
 }
+
+/** Shaped like an Anthropic key, but synthetic; no real key ever appears in tests. */
+const FAKE_KEY = 'sk-ant-test-0000000000000000000000';
 
 describe('createApp', () => {
   it('migrates the database before serving, and reports ready', async () => {
@@ -219,7 +222,7 @@ describe('createApp', () => {
     const ai = {
       ...testConfig.ai,
       allowExternalModel: true,
-      anthropicApiKey: 'sk-test-not-a-real-key',
+      anthropicApiKey: FAKE_KEY,
       briefModel: 'claude-sonnet-5-5',
     };
 
@@ -227,14 +230,29 @@ describe('createApp', () => {
 
     const ready = lines().find((line) => line.msg === 'agent runtime ready');
     expect(ready).toMatchObject({ routes: { brief: 'anthropic/claude-sonnet-5-5' } });
-    expect(JSON.stringify(lines())).not.toContain('sk-test-not-a-real-key');
+    expect(JSON.stringify(lines())).not.toContain(FAKE_KEY);
+  });
+
+  it('falls back to the stub with one warning when the key is still the generated placeholder', async () => {
+    const { logger, lines } = captureLogger();
+    const placeholder = 'Zx8vQ2!generated-by-cloudformation';
+    const ai = { ...testConfig.ai, allowExternalModel: true, anthropicApiKey: placeholder };
+
+    app = await create({ config: { ...testConfig, ai }, logger });
+
+    const warnings = lines().filter((line) => String(line.msg).includes('does not look like'));
+    expect(warnings).toHaveLength(1);
+    expect(lines()).toContainEqual(
+      expect.objectContaining({ msg: 'agent runtime ready', routes: { brief: 'stub/stub-model' } }),
+    );
+    expect(JSON.stringify(lines())).not.toContain(placeholder);
   });
 
   it('refuses to start when the routed model has no prices in the catalogue', async () => {
     const ai = {
       ...testConfig.ai,
       allowExternalModel: true,
-      anthropicApiKey: 'sk-test-not-a-real-key',
+      anthropicApiKey: FAKE_KEY,
       briefModel: 'unpriced-model',
     };
 
@@ -280,4 +298,23 @@ describe('createApp', () => {
       StageConfigError,
     );
   });
+});
+
+describe('dataPolicyOf', () => {
+  it.each([
+    ['synthetic', true, true],
+    ['synthetic', false, false],
+    ['live', false, false],
+  ])(
+    'with %s data and the external model %s, requires confirmation: %s',
+    (dataClass, allowExternalModel, confirmationRequired) => {
+      const config = {
+        ...testConfig,
+        dataClass: /** @type {'synthetic' | 'live'} */ (dataClass),
+        ai: { ...testConfig.ai, allowExternalModel },
+      };
+
+      expect(dataPolicyOf(config)).toEqual({ dataClass, confirmationRequired });
+    },
+  );
 });

@@ -124,7 +124,8 @@ describe('sign-in on platform dev', () => {
       WORKFLOW_API_ENABLED: 'true',
       PUBLIC_BASE_URL: 'https://dev.example.com',
       TRUST_PROXY_HOPS: '1',
-      ALLOW_EXTERNAL_MODEL: 'false',
+      DATA_CLASS: 'synthetic',
+      ALLOW_EXTERNAL_MODEL: 'true',
     });
     // Issuer, client ID and sign-out URL come from the identity stack.
     for (const name of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_LOGOUT_URL']) {
