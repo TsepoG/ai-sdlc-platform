@@ -29,6 +29,19 @@ function documentElement(role, type, content) {
 }
 
 /**
+ * One answered question, escaped like every other piece of data.
+ * @param {import('../../ai/index.js').AnsweredQuestion} answered Question and answer.
+ * @returns {string} The element.
+ */
+function answeredQuestionElement({ question, answer, answeredBy }) {
+  return (
+    `<answered-question answered-by="${escapeData(answeredBy)}">\n` +
+    `<question>${escapeData(question)}</question>\n<answer>${escapeData(answer)}</answer>\n` +
+    '</answered-question>'
+  );
+}
+
+/**
  * The organisation context as one element: where it works and which regulations apply.
  * @param {import('./context.js').OrganisationContext} organisation Context.
  * @returns {string} The element.
@@ -42,7 +55,8 @@ function organisationElement(organisation) {
 
 /**
  * The user message for a Brief draft: the organisation context when there is one, the inputs,
- * then, when re-drafting, the previous draft and the reviewer feedback.
+ * the open questions people have answered, then, when re-drafting, the previous draft and the
+ * reviewer feedback.
  * @param {StageContext} context Stage context.
  * @param {import('./context.js').OrganisationContext} [organisation] Organisation context.
  * @returns {Message[]} One user message.
@@ -53,6 +67,14 @@ export function buildBriefMessages(context, organisation) {
     'Draft the Brief from these inputs.',
     ...context.inputs.map((input) => documentElement('input', input.type, input.content)),
   ];
+  if (context.answeredQuestions.length > 0) {
+    parts.push(
+      'These open questions have been answered. Treat each answer as a decision from the ' +
+        'business and use it in the draft. Do not ask the same question again unless its answer ' +
+        'is unclear.',
+      ...context.answeredQuestions.map(answeredQuestionElement),
+    );
+  }
   if (context.previousDraft.length > 0 || context.priorFeedback.length > 0) {
     parts.push(
       'This is a re-draft. Revise the previous draft to address the reviewer feedback.',
