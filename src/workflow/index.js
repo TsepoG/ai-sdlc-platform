@@ -9,6 +9,9 @@ export {
 export { assertCurrentPackage, contentHash, packageHash } from './hashing.js';
 export { nextMove } from './next-move.js';
 export { plannedSteps } from './planned-steps.js';
+export { reopenPlan, supersededOnApproval } from './reopen.js';
+/** @typedef {import('./reopen.js').ReopenPlan} ReopenPlan */
+/** @typedef {import('./reopen.js').StageRunState} StageRunState */
 /** @typedef {import('./conditions.js').FlagContext} FlagContext */
 /** @typedef {import('./planned-steps.js').StepPlan} StepPlan */
 /** @typedef {import('./next-move.js').StepOutcome} StepOutcome */

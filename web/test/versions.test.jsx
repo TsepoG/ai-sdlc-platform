@@ -32,6 +32,7 @@ const HISTORY = {
   title: 'NFRs',
   initiativeId: 'i-1',
   canEdit: true,
+  reopensReview: false,
   versions: [V1, V2],
 };
 const CONTENT = '# NFRs\n\n- **Fast**\n\n<script>alert(1)</script><b>raw</b>\n';
@@ -254,6 +255,47 @@ describe('version page', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Only two versions of the same artifact can be compared',
     );
+  });
+});
+
+describe('editing an approved artifact', () => {
+  const APPROVED = { ...HISTORY, reopensReview: true };
+
+  it('offers Edit with a warning that saving reopens review', async () => {
+    fakeApi({
+      'GET /me': { body: OWNER },
+      'GET /versions/v-2': { body: { ...V2, content: '# NFRs' } },
+      'GET /artifacts/a-1/versions': { body: APPROVED },
+    });
+    renderApp('/versions/v-2');
+
+    expect(await screen.findByRole('link', { name: 'Edit' })).toBeTruthy();
+    expect(
+      screen.getByText('This stage is approved. Saving reopens review of this stage.'),
+    ).toBeTruthy();
+  });
+
+  it('repeats the warning in the editor', async () => {
+    fakeApi({
+      'GET /me': { body: OWNER },
+      'GET /versions/v-2': { body: { ...V2, content: '# NFRs' } },
+      'GET /artifacts/a-1/versions': { body: APPROVED },
+    });
+    renderApp('/versions/v-2/edit');
+
+    expect(await screen.findByText('Saving reopens review of this stage.')).toBeTruthy();
+  });
+
+  it('gives no warning on an artifact of an active stage', async () => {
+    fakeApi({
+      'GET /me': { body: OWNER },
+      'GET /versions/v-2': { body: { ...V2, content: '# NFRs' } },
+      'GET /artifacts/a-1/versions': { body: HISTORY },
+    });
+    renderApp('/versions/v-2');
+
+    await screen.findByRole('link', { name: 'Edit' });
+    expect(screen.queryByText(/reopens review/)).toBeNull();
   });
 });
 

@@ -104,11 +104,12 @@ describe('saveVersion', () => {
     );
   });
 
-  it('refuses new versions once the stage run is approved', async () => {
+  // An approved run reopens instead (test/initiatives/reopen.test.js).
+  it('refuses new versions once the stage run is cancelled', async () => {
     const submitted = await draftAndSubmit(harness, initiativeId, 'brief');
     await harness.service.decide(
       /** @type {string} */ (submitted.gateRunId),
-      { outcome: 'approve', packageHash: submitted.packageHash },
+      { outcome: 'reject', packageHash: submitted.packageHash },
       withRoles(REVIEWER, ['product-owner']),
     );
 

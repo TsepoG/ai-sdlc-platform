@@ -251,7 +251,7 @@ function bindService(deps) {
         return {
           ...history,
           canEdit:
-            history.stageRunState === 'active' &&
+            (history.stageRunState === 'active' || history.reopensReview) &&
             can(deps.permissions, 'version.save', principal.roles, context),
         };
       }),

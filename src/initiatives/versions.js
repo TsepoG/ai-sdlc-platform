@@ -1,6 +1,7 @@
 // @ts-check
 import { InvalidTransitionError, NotFoundError, ValidationError } from '../errors/index.js';
 import { audit, lockInitiative, workflowTransaction } from './context.js';
+import { reopenWithEdit } from './reopen.js';
 
 /** @import { Actor, WorkflowDeps } from './context.js' */
 
@@ -26,14 +27,16 @@ import { audit, lockInitiative, workflowTransaction } from './context.js';
 
 /**
  * Save new content for an artifact as a new, immutable version. Nothing is ever updated in
- * place: an edit is always a new version with the next number.
+ * place: an edit is always a new version with the next number. Saving on an approved stage run
+ * reopens its review: the version lands in a new attempt of the stage (`reopenWithEdit`).
  * @param {WorkflowDeps} deps Dependencies.
  * @param {string} artifactId Artifact to add a version to.
  * @param {SaveVersionInput} input Content and lineage.
  * @param {Actor} actor Author.
  * @returns {Promise<VersionView>} The new version.
  * @throws {NotFoundError} When the artifact does not exist.
- * @throws {InvalidTransitionError} When the artifact's stage run is no longer active.
+ * @throws {InvalidTransitionError} When the artifact's stage run is neither active nor the latest
+ *   approved attempt of its stage.
  * @throws {ValidationError} When a source version is not part of the same Initiative.
  */
 export async function saveVersion(deps, artifactId, input, actor) {
@@ -41,22 +44,30 @@ export async function saveVersion(deps, artifactId, input, actor) {
   const stored = await deps.contentStore.put(input.content);
   const sourceVersionIds = input.sourceVersionIds ?? [];
   return workflowTransaction(deps, async (tx) => {
-    await lockInitiative(tx, artifact.initiative_id);
+    const initiative = await lockInitiative(tx, artifact.initiative_id);
     const { rows: runs } = await tx.query('SELECT state FROM stage_runs WHERE id = $1', [
       artifact.stage_run_id,
     ]);
-    if (runs[0].state !== 'active') {
+    const { state } = runs[0];
+    if (state !== 'active' && state !== 'approved') {
       throw new InvalidTransitionError(
-        `Versions can only be saved while the stage run is active (it is ${runs[0].state})`,
+        `Versions can only be saved while the stage run is active or approved (it is ${state})`,
       );
     }
     await assertSourcesBelong(tx, artifact.initiative_id, sourceVersionIds);
+    const version = { stored, format: input.format ?? 'markdown', sourceVersionIds };
+    if (state === 'approved') {
+      return reopenWithEdit(tx, deps, actor, {
+        initiative,
+        stageRunId: artifact.stage_run_id,
+        artifactId,
+        version,
+      });
+    }
     return insertVersion(tx, deps, actor, {
+      ...version,
       artifactId,
       initiativeId: artifact.initiative_id,
-      stored,
-      format: input.format ?? 'markdown',
-      sourceVersionIds,
     });
   });
 }

@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { Content } from './Markdown.jsx';
 import { Status } from './Status.jsx';
 import { useApi } from './use-api.js';
+import { REOPEN_WARNING } from './VersionPage.jsx';
 
 /**
  * Edit a version: nothing is changed in place; saving makes a new version derived from it.
@@ -31,6 +32,10 @@ function Editor({ version }) {
   const [preview, setPreview] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(false);
+  const history = useApi(`/artifacts/${version.artifactId}/versions`);
+  const reopens =
+    history.status === 'ready' &&
+    /** @type {import('./types.js').VersionHistory} */ (history.data).reopensReview;
   /** @param {import('react').FormEvent<HTMLFormElement>} event Submit. */
   const save = async (event) => {
     event.preventDefault();
@@ -52,6 +57,7 @@ function Editor({ version }) {
     <form onSubmit={save} className="stack">
       <h1>Edit version {version.number}</h1>
       <p className="muted">Saving makes a new version; version {version.number} stays as it is.</p>
+      {reopens ? <p className="warning">{REOPEN_WARNING}</p> : null}
       <label htmlFor={`${id}-content`}>Content ({version.format})</label>
       <textarea
         id={`${id}-content`}

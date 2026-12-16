@@ -78,7 +78,7 @@ export async function createInitiative(deps, input, actor) {
         dataConfirmed,
       },
     );
-    const stageRunId = await startStageRun(tx, deps, actor, {
+    const { id: stageRunId } = await startStageRun(tx, deps, actor, {
       initiative,
       stage: first,
       inputPackageId: null,
