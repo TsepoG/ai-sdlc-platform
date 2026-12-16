@@ -13,6 +13,16 @@ export function anthropicApiKeySecretName(platformEnv) {
 }
 
 /**
+ * Name of the Teams incoming-webhook URL secret for a platform environment. The URL carries its
+ * own signature, so it is a secret: whoever has it can post to the channel.
+ * @param {string} platformEnv Platform environment name.
+ * @returns {string} Secret name.
+ */
+export function teamsWebhookUrlSecretName(platformEnv) {
+  return `${APP_NAME}/${platformEnv}/teams-webhook-url`;
+}
+
+/**
  * @typedef {object} SecretsStackProps
  * @property {string} platformEnv Platform environment the secrets belong to.
  */
@@ -36,6 +46,13 @@ export class SecretsStack extends Stack {
       description:
         'Anthropic API key for the stage agents. Set by hand. Used only where ' +
         'ALLOW_EXTERNAL_MODEL is true (dev, synthetic data only; ADR 0009).',
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    this.teamsWebhookUrl = new Secret(this, 'TeamsWebhookUrl', {
+      secretName: teamsWebhookUrlSecretName(platformEnv),
+      description:
+        'URL of the Teams workflow that posts platform notifications. Set by hand; until then ' +
+        'the generated placeholder is not an https URL, so notifications go to the log.',
       removalPolicy: RemovalPolicy.RETAIN,
     });
   }

@@ -31,6 +31,8 @@ export const LOG_LEVELS = /** @type {const} */ ([
  * company or personal data) or `live`.
  */
 export const DATA_CLASSES = /** @type {const} */ (['synthetic', 'live']);
+/** Where notifications go: the log, or a Teams channel (core-design section 8). */
+export const NOTIFIERS = /** @type {const} */ (['log', 'teams']);
 /** Where artifact content is stored. */
 export const CONTENT_STORE_TYPES = /** @type {const} */ (['local', 's3']);
 /**
@@ -139,6 +141,10 @@ const baseSchema = z.object({
   WORKER_MAX_ATTEMPTS: positiveInt.default(DEFAULT_MAX_ATTEMPTS),
   WORKER_LEASE_MS: positiveInt.default(DEFAULT_LEASE_MS),
   DATA_CLASS: z.enum(DATA_CLASSES).default('synthetic'),
+  NOTIFIER: z.enum(NOTIFIERS).default('log'),
+  // A secret: the Teams workflow's webhook URL. Not validated here, so a placeholder value only
+  // means the log notifier (with a warning) rather than a service that won't start.
+  TEAMS_WEBHOOK_URL: z.string().min(1).optional(),
   // Off by default: security has not signed off sending company data to an external model.
   ALLOW_EXTERNAL_MODEL: booleanFlag.default(false),
   ANTHROPIC_API_KEY: z.string().min(1).optional(),

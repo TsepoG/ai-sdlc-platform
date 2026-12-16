@@ -73,6 +73,7 @@ describe('loadConfig', () => {
       },
       separationOfDuties: 'off',
       dataClass: 'synthetic',
+      notifications: { notifier: 'log', teamsWebhookUrl: undefined },
       worker: {
         enabled: true,
         pollIntervalMs: 1000,
@@ -426,6 +427,25 @@ describe('loadConfig', () => {
           SESSION_MAX_AGE_HOURS: '2',
         }).message,
       ).toContain('SESSION_IDLE_TIMEOUT_MINUTES: must not exceed SESSION_MAX_AGE_HOURS');
+    });
+  });
+
+  describe('notifications', () => {
+    it('reads NOTIFIER and the Teams webhook URL', () => {
+      const config = loadConfig({
+        ...validEnv,
+        NOTIFIER: 'teams',
+        TEAMS_WEBHOOK_URL: 'https://example.com/hook',
+      });
+
+      expect(config.notifications).toEqual({
+        notifier: 'teams',
+        teamsWebhookUrl: 'https://example.com/hook',
+      });
+    });
+
+    it('refuses an unknown notifier', () => {
+      expect(configErrorFor({ ...validEnv, NOTIFIER: 'slack' }).message).toContain('NOTIFIER');
     });
   });
 

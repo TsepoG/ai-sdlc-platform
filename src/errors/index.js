@@ -12,6 +12,7 @@ export {
   MigrationError,
   NoAccessError,
   NotFoundError,
+  NotificationError,
   ValidationError,
   InvalidTransitionError,
   NotAuthorisedError,
