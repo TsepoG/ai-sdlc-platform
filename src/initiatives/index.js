@@ -11,6 +11,7 @@ import {
 } from './agent-runs.js';
 import { createInitiative } from './create.js';
 import { decide } from './decide.js';
+import { recordNotificationFailure } from './notify.js';
 import { submitPackage } from './packages.js';
 import { can, PERMISSION_ACTIONS } from '../workflow/index.js';
 import { authorise } from './permissions.js';
@@ -108,9 +109,9 @@ import { getVersion, saveVersion } from './versions.js';
  * Create the workflow service: every operation checks the permission matrix, loads state, asks
  * the Phase 01 rules what happens, and writes the result with its audit events in one
  * transaction.
- * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, permissions: import('../workflow/index.js').PermissionMatrix, dataPolicy?: import('./context.js').DataPolicy, now?: () => Date }} deps
- *   Pool, loaded stages, content store, separation-of-duties mode, permission matrix, data policy
- *   and clock.
+ * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, separationOfDuties: import('../workflow/index.js').SeparationOfDutiesMode, permissions: import('../workflow/index.js').PermissionMatrix, dataPolicy?: import('./context.js').DataPolicy, publicBaseUrl?: string, now?: () => Date }} deps
+ *   Pool, loaded stages, content store, separation-of-duties mode, permission matrix, data
+ *   policy, the web app's origin (for links in notifications) and clock.
  * @returns {WorkflowService} The workflow service.
  */
 export function createWorkflowService({
@@ -120,6 +121,7 @@ export function createWorkflowService({
   separationOfDuties,
   permissions,
   dataPolicy,
+  publicBaseUrl,
   now = () => new Date(),
 }) {
   return bindService({
@@ -129,19 +131,44 @@ export function createWorkflowService({
     separationOfDuties,
     permissions,
     dataPolicy,
+    publicBaseUrl,
     now,
   });
 }
 
 /**
- * Create the database side of agent runs, on the same dependencies as the workflow service.
+ * Create the recorder for notifications that failed for good: each becomes a
+ * `notification.failed` audit event on its Initiative.
  * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, now?: () => Date }} deps
  *   Pool, loaded stages, content store and clock.
+ * @returns {(failure: import('../notifications/index.js').NotificationFailure) => Promise<void>}
+ *   The recorder.
+ */
+export function createNotificationFailureRecorder({
+  pool,
+  stages,
+  contentStore,
+  now = () => new Date(),
+}) {
+  return (failure) => recordNotificationFailure({ pool, stages, contentStore, now }, failure);
+}
+
+/**
+ * Create the database side of agent runs, on the same dependencies as the workflow service.
+ * @param {{ pool: import('pg').Pool, stages: ReadonlyArray<import('../stages/index.js').StageDefinition>, contentStore: import('../content/index.js').ContentStore, publicBaseUrl?: string, now?: () => Date }} deps
+ *   Pool, loaded stages, content store, the web app's origin (for links in notifications) and
+ *   clock.
  * @returns {AgentRunStore} The store.
  */
-export function createAgentRunStore({ pool, stages, contentStore, now = () => new Date() }) {
+export function createAgentRunStore({
+  pool,
+  stages,
+  contentStore,
+  publicBaseUrl,
+  now = () => new Date(),
+}) {
   /** @type {WorkflowDeps} */
-  const deps = { pool, stages, contentStore, now };
+  const deps = { pool, stages, contentStore, publicBaseUrl, now };
   return {
     findDraftingStep: (stageRunId) => findDraftingStep(deps, stageRunId),
     startAgentRun: (start) => startAgentRun(deps, start),

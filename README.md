@@ -126,6 +126,10 @@ Workflow state lives in PostgreSQL; there is no separate workflow engine ([ADR 0
 
 The workflow routes register only when `WORKFLOW_API_ENABLED=true`. In a deployed environment config refuses that unless `AUTH_MODE=oidc`, so the workflow API on the public load balancer is always behind sign-in. Locally and in tests (`PLATFORM_ENV` `local` or `test` **and** `NODE_ENV` not `production`) any auth mode may be used. In deployed environments config also refuses `DATABASE_SSL=false`. Text fields reject NUL characters and unpaired surrogates with a 400. Identity is a session or, locally, a dev-only header pair, `x-dev-user-id` and `x-dev-user-roles` (comma-separated), accepted only with `AUTH_MODE=dev-headers` under the same condition.
 
+### Notifications
+
+Five workflow events queue a `notify` job in the same transaction as the change, so a notice exists only if the change committed: a gate opens (approvers are told a package is waiting), the agent finishes a draft, drafting pauses after the agent failed for good, a decision is recorded, and editing an approved document reopens a stage. Each notice holds only the Initiative's key and title, what happened, the stage, who acted and a link to `PUBLIC_BASE_URL/app/initiatives/<id>`; never document content, notes or feedback. `NOTIFIER` chooses where they go (the log, or Teams; see Configuration). A notice is tried up to 5 times with backoff; if it still fails, an error is logged and a `notification.failed` event is added to the Initiative's history.
+
 ### Permissions
 
 Who may do what is one matrix in `config/permissions.yaml`, checked in the workflow service for every call (so a route, a job or a future caller cannot skip it). Each action lists the roles that may take it; an entry can add conditions: `creator: true` (the person raised the Initiative) and `stages: [...]` (the target belongs to one of those stages). The server refuses to start if an action is missing or a condition names a stage that is not configured. A refusal is a 403 (`NOT_AUTHORISED`).

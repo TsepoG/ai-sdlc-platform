@@ -8,6 +8,7 @@ import {
 } from '../workflow/index.js';
 import { audit, lockInitiative, workflowTransaction } from './context.js';
 import { applyMove } from './moves.js';
+import { queueNotification } from './notify.js';
 import { stageByKey, toStepOutcome } from './plan.js';
 import { lockStageRun } from './stage-runs.js';
 
@@ -106,6 +107,14 @@ export async function decide(deps, gateRunId, input, actor, roles) {
       state: 'waiting',
       package_id: gate.package_id,
     };
+    await queueNotification(tx, deps, {
+      kind: 'decision_made',
+      initiativeId: initiative.id,
+      stageKey: stage.key,
+      actor,
+      eventId: decisionId,
+      outcome: input.outcome,
+    });
     await applyMove(
       tx,
       deps,

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { InvalidTransitionError, NotFoundError } from '../errors/index.js';
 import { AGENT_RUN_JOB_TYPE, AGENT_RUN_MAX_ATTEMPTS, enqueueJob } from '../jobs/index.js';
 import { audit, lockInitiative, workflowTransaction } from './context.js';
+import { queueNotification } from './notify.js';
 import { stageByKey } from './plan.js';
 import { insertOpenQuestion } from './questions.js';
 import { insertVersion } from './versions.js';
@@ -401,6 +402,13 @@ export async function completeAgentRun(deps, outcome) {
       errorCode: null,
       outputVersionIds,
     });
+    await queueNotification(tx, deps, {
+      kind: 'draft_ready',
+      initiativeId: step.initiativeId,
+      stageKey: step.stageKey,
+      actor: agentActor(outcome.agentKey),
+      eventId: outcome.agentRunId,
+    });
     return { status: /** @type {const} */ ('succeeded'), outputVersionIds };
   });
 }
@@ -474,6 +482,13 @@ export async function pauseDraftingStep(deps, { stageRunId, cycle }) {
       initiativeId,
       { stageRunId, cycle, reason: 'agent_failed' },
     );
+    await queueNotification(tx, deps, {
+      kind: 'drafting_paused',
+      initiativeId,
+      stageKey: step.stageKey,
+      actor: RUNTIME_ACTOR,
+      eventId: `${step.stepRunId}:${cycle}`,
+    });
     return true;
   });
 }

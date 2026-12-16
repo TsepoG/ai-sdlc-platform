@@ -5,6 +5,7 @@
 import { InvalidTransitionError } from '../errors/index.js';
 import { reopenPlan } from '../workflow/index.js';
 import { audit, updateInitiative } from './context.js';
+import { queueNotification } from './notify.js';
 import { stageByKey } from './plan.js';
 import { startStageRun } from './stage-runs.js';
 import { insertVersion } from './versions.js';
@@ -83,6 +84,13 @@ export async function reopenWithEdit(tx, deps, actor, edit) {
       upstreamChanged: plan.upstreamChanged,
     },
   );
+  await queueNotification(tx, deps, {
+    kind: 'stage_reopened',
+    initiativeId: initiative.id,
+    stageKey: plan.stageKey,
+    actor,
+    eventId: reopened.id,
+  });
   return saved;
 }
 

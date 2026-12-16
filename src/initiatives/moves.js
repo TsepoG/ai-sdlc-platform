@@ -2,6 +2,7 @@
 import { InvalidTransitionError } from '../errors/index.js';
 import { approveStage } from './approval.js';
 import { audit, updateInitiative } from './context.js';
+import { queueNotification } from './notify.js';
 import { stageByKey } from './plan.js';
 import {
   completeStep,
@@ -44,7 +45,7 @@ export async function applyMove(tx, deps, actor, context, move) {
   switch (move.kind) {
     case 'next_step':
       await completeStep(tx, deps, stepRun.id, packageId);
-      await startNextStep(tx, deps, context, move.stepKey);
+      await startNextStep(tx, deps, actor, context, move.stepKey);
       return;
     case 'stage_approved':
       await completeStep(tx, deps, stepRun.id, packageId);
@@ -71,20 +72,31 @@ export async function applyMove(tx, deps, actor, context, move) {
 }
 
 /**
- * Start the named step in the current cycle.
+ * Start the named step in the current cycle. Opening a gate tells its approvers.
  * @param {import('pg').PoolClient} tx Transaction.
  * @param {WorkflowDeps} deps Dependencies.
+ * @param {Actor} actor Who acted.
  * @param {MoveContext} context Where the move happens.
  * @param {string} stepKey Step to start.
  * @returns {Promise<void>}
  */
-async function startNextStep(tx, deps, { stageRun, stage, packageId }, stepKey) {
+async function startNextStep(tx, deps, actor, { stageRun, stage, packageId }, stepKey) {
   const steps = await currentCycleSteps(tx, stageRun.id);
   const stepRun = /** @type {StepRunRow} */ (steps.find((run) => run.step_key === stepKey));
   const step = /** @type {import('../stages/index.js').StepDefinition} */ (
     stage.steps.find((candidate) => candidate.key === stepKey)
   );
-  await startStep(tx, deps, { stepRun, step, packageId });
+  const gateRunId = await startStep(tx, deps, { stepRun, step, packageId });
+  if (gateRunId !== null && step.type === 'gate') {
+    await queueNotification(tx, deps, {
+      kind: 'approval_needed',
+      initiativeId: stageRun.initiative_id,
+      stageKey: stage.key,
+      actor,
+      eventId: gateRunId,
+      approverRole: step.approverRole,
+    });
+  }
 }
 
 /**
