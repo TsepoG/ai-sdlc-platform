@@ -152,7 +152,7 @@ export default defineConfig([
   },
   {
     // Tool configs must default-export their configuration.
-    files: ['eslint.config.js', 'vitest.config.js', 'web/vite.config.js'],
+    files: ['eslint.config.js', 'vitest.config.js', 'web/vite.config.js', 'playwright.config.js'],
     rules: { 'no-restricted-syntax': 'off' },
   },
   prettier,

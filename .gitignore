@@ -12,3 +12,8 @@ infra/cdk.out/
 .DS_Store
 infra/cdk-outputs.json
 web/dist/
+
+# End-to-end runs: local content store and Playwright output.
+.e2e-content/
+test-results/
+playwright-report/
