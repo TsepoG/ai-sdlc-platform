@@ -177,4 +177,25 @@ export {};
  * @property {number | null} durationMs Duration.
  * @property {string | null} errorCode Why it failed.
  * @property {string} createdAt ISO timestamp.
+ * @property {{ rating: string, comment: string | null } | null} myRating The caller's rating.
+ */
+
+/**
+ * @typedef {object} TrialInitiative
+ * @property {string} id Initiative.
+ * @property {string} key Readable key.
+ * @property {string} title Title.
+ * @property {string | null} rating Most recent rating of its drafts.
+ * @property {number} ratings How many ratings.
+ * @property {number} humanEdits Versions people saved before approval.
+ * @property {number} changeRounds Rounds of requested changes.
+ * @property {number | null} msToApproval Request to first approval.
+ * @property {number} tokens Tokens.
+ * @property {number} costUsd Cost in US dollars.
+ */
+
+/**
+ * @typedef {object} TrialSummary
+ * @property {TrialInitiative[]} initiatives Per Initiative.
+ * @property {{ initiatives: number, rated: number, useful: number }} totals Counts.
  */

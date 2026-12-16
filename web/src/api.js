@@ -19,7 +19,7 @@ export class ApiError extends Error {
  * Call the platform API on this origin. The session cookie goes with every call; the browser
  * never holds a token. A body is always sent as JSON (the server refuses anything else).
  * @param {string} path Path, e.g. `/me`.
- * @param {{ method?: 'GET' | 'POST', body?: unknown }} [options] Method and JSON body.
+ * @param {{ method?: 'GET' | 'POST' | 'PUT', body?: unknown }} [options] Method and JSON body.
  * @returns {Promise<unknown>} The JSON answer (shape per route; see types.js).
  * @throws {ApiError} When the server refuses or fails.
  */

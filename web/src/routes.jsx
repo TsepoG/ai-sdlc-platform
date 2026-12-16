@@ -7,6 +7,7 @@ import { InitiativePage } from './InitiativePage.jsx';
 import { Initiatives } from './Initiatives.jsx';
 import { NewRequest } from './NewRequest.jsx';
 import { SessionGate } from './session.jsx';
+import { Trial } from './Trial.jsx';
 import { VersionPage } from './VersionPage.jsx';
 
 /** The web app is served under this path (ADR 0008). */
@@ -40,6 +41,7 @@ export const routes = [
       { path: 'initiatives', element: <Initiatives /> },
       { path: 'initiatives/new', element: <NewRequest /> },
       { path: 'initiatives/:id', element: <InitiativePage /> },
+      { path: 'trial', element: <Trial /> },
       { path: 'versions/:id', element: <VersionPage /> },
       { path: 'versions/:id/edit', element: <EditVersion /> },
       { path: 'versions/:from/compare/:to', element: <CompareView /> },

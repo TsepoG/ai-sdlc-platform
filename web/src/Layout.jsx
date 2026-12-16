@@ -19,9 +19,14 @@ export function Layout({ me, children }) {
   const showBanner =
     info.status === 'ready' &&
     /** @type {import('./types.js').PlatformInfo} */ (info.data).dataConfirmationRequired;
-  const mayCreate =
+  /**
+   * Whether the caller's roles allow an action anywhere.
+   * @param {string} action Action.
+   * @returns {boolean} True when allowed.
+   */
+  const may = (action) =>
     permissions.status === 'ready' &&
-    /** @type {Record<string, boolean>} */ (permissions.data)['initiative.create'] === true;
+    /** @type {Record<string, boolean>} */ (permissions.data)[action] === true;
   return (
     <>
       {showBanner ? (
@@ -38,7 +43,8 @@ export function Layout({ me, children }) {
           <NavLink to="/initiatives" end>
             Initiatives
           </NavLink>
-          {mayCreate ? <NavLink to="/initiatives/new">New request</NavLink> : null}
+          {may('initiative.create') ? <NavLink to="/initiatives/new">New request</NavLink> : null}
+          {may('trial.read') ? <NavLink to="/trial">Trial</NavLink> : null}
         </nav>
         <span className="who">
           {me.name} <small>({me.roles.join(', ')})</small>

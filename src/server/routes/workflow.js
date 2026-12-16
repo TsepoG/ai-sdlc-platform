@@ -8,6 +8,7 @@ import {
   idParams,
   pageQuery,
   parseInput,
+  ratingBody,
   saveVersionBody,
   submitPackageBody,
   timelineQuery,
@@ -86,6 +87,16 @@ export async function workflowRoutes(app, { workflow, identify }) {
       runs: await workflow.listAgentRuns(parseInput(idParams, request.params).id, principal),
     };
   });
+
+  // Trial feedback: rate an agent's draft (one rating per person per run; a second call changes
+  // it), and the trial summary across Initiatives.
+  app.put('/agent-runs/:id/rating', async (request) => {
+    const principal = await who(request);
+    const { id } = parseInput(idParams, request.params);
+    return workflow.rateDraft(id, parseInput(ratingBody, request.body), principal);
+  });
+
+  app.get('/trial/summary', async (request) => workflow.trialSummary(await who(request)));
 
   app.post('/artifacts/:id/versions', async (request, reply) => {
     const principal = await who(request);

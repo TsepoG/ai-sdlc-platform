@@ -79,6 +79,15 @@ export const decisionBody = z.strictObject({
   feedback: text.optional(),
 });
 
+/** Longest comment on a draft rating (the column allows 2000). */
+const MAX_RATING_COMMENT = 2000;
+
+/** PUT /agent-runs/:id/rating */
+export const ratingBody = z.strictObject({
+  rating: z.enum(['useful', 'partly_useful', 'not_useful']),
+  comment: safeText(MAX_RATING_COMMENT).optional(),
+});
+
 /** POST /open-questions/:id/answer */
 export const answerBody = z.strictObject({ answer: text });
 

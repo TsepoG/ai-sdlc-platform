@@ -16,6 +16,8 @@ const ACTION_DESCRIPTIONS = Object.freeze({
   'question.answer': 'answer questions',
   'question.raise': 'raise questions',
   'comment.add': 'comment',
+  'draft.rate': 'rate drafts',
+  'trial.read': 'see the trial summary',
 });
 
 /** @typedef {keyof typeof ACTION_DESCRIPTIONS} PermissionAction */
