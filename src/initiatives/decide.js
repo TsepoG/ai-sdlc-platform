@@ -87,6 +87,7 @@ export async function decide(deps, gateRunId, input, actor, roles) {
       initiative.id,
       {
         gateRunId,
+        stageKey: stage.key,
         outcome: input.outcome,
         reworkTarget: input.reworkTarget,
         packageHash: input.packageHash,

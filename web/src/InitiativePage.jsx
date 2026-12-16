@@ -1,8 +1,10 @@
 // @ts-check
 import { Link, useParams } from 'react-router';
+import { AgentRuns } from './AgentRuns.jsx';
 import { DecidePanel, Questions, RerunAgent, SubmitPackage } from './Review.jsx';
 import { useMe } from './session.jsx';
 import { Status } from './Status.jsx';
+import { Timeline } from './Timeline.jsx';
 import { useApi } from './use-api.js';
 
 /** How the agent's status reads on the page. */
@@ -39,6 +41,8 @@ export function InitiativePage() {
       {view.stageRuns.map((run) => (
         <StageRun key={run.id} run={run} reload={initiative.reload} />
       ))}
+      <AgentRuns initiativeId={view.id} />
+      <Timeline initiativeId={view.id} />
     </>
   );
 }

@@ -130,3 +130,17 @@ p del {
   border-left: 4px solid #c8a600;
   background: #fffbe6;
 }
+.timeline li {
+  margin-bottom: 0.5rem;
+}
+.timeline dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+.timeline dt {
+  font-weight: bold;
+}
+.timeline dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
