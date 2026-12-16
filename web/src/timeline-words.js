@@ -93,10 +93,11 @@ const SENTENCES = {
 export function describeEvent(event, stageNames) {
   const key = typeof event.data.stageKey === 'string' ? event.data.stageKey : undefined;
   const stage = key === undefined ? 'the stage' : (stageNames.get(key) ?? key);
-  const sentence = SENTENCES[event.action];
-  return sentence === undefined
-    ? `${actorOf(event)}: ${event.action}`
-    : sentence({ who: actorOf(event), stage, data: event.data });
+  // Own keys only: an action named like an Object method (`constructor`) has no sentence.
+  if (!Object.hasOwn(SENTENCES, event.action)) {
+    return `${actorOf(event)}: ${event.action}`;
+  }
+  return SENTENCES[event.action]({ who: actorOf(event), stage, data: event.data });
 }
 
 /** Detail fields that are safe to show besides IDs and hashes: counts, codes and flags. */

@@ -102,6 +102,8 @@ describe('describeEvent', () => {
     ['question.answered', {}, 'Tsepo answered an open question'],
     ['comment.added', {}, 'Tsepo commented on a version'],
     ['something.new', {}, 'Tsepo: something.new'],
+    ['constructor', {}, 'Tsepo: constructor'],
+    ['toString', {}, 'Tsepo: toString'],
   ])('%s reads in plain words', (action, data, text) => {
     expect(describeEvent(event(action, data), NAMES)).toBe(text);
   });
