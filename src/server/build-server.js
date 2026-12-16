@@ -7,6 +7,7 @@ import { ConfigError } from '../errors/index.js';
 import { createIdentify } from './identity.js';
 import { authRoutes } from './routes/auth.js';
 import { oidcRoutes } from './routes/oidc.js';
+import { platformInfoRoutes } from './routes/platform-info.js';
 import { registerSecurity } from './security.js';
 import { healthRoutes } from './routes/health.js';
 import { readyRoutes } from './routes/ready.js';
@@ -22,6 +23,13 @@ import { workflowRoutes } from './routes/workflow.js';
  *   import('pino').Logger
  * >} AppServer Fastify instance typed with the shared pino logger.
  */
+
+/** @type {import('./routes/platform-info.js').PlatformInfo} */
+const DEFAULT_PLATFORM_INFO = Object.freeze({
+  dataClass: 'synthetic',
+  externalModel: false,
+  dataConfirmationRequired: false,
+});
 
 /**
  * Register the sign-in routes: `/me`, sign-out and dev sign-in when there is a sign-in service,
@@ -72,11 +80,24 @@ function registerAuthRoutes(app, { config, auth, oidc, identify }) {
  *   with `AUTH_MODE=oidc`.
  * @param {string} [deps.webRoot] Absolute path of the built web app; served under `/app/` when
  *   given.
+ * @param {import('./routes/platform-info.js').PlatformInfo} [deps.platformInfo] Data class and
+ *   model facts for the web app's warnings; served with the workflow API (default: synthetic, no
+ *   external model).
  * @returns {AppServer} Configured Fastify instance.
  * @throws {ConfigError} When the workflow API is enabled without a workflow service, or OIDC
  *   sign-in without a sign-in service and client.
  */
-export function buildServer({ config, logger, stages, readiness, workflow, auth, oidc, webRoot }) {
+export function buildServer({
+  config,
+  logger,
+  stages,
+  readiness,
+  workflow,
+  auth,
+  oidc,
+  webRoot,
+  platformInfo = DEFAULT_PLATFORM_INFO,
+}) {
   const app = fastify({
     loggerInstance: logger,
     genReqId: generateRequestId,
@@ -104,6 +125,7 @@ export function buildServer({ config, logger, stages, readiness, workflow, auth,
       throw new ConfigError('The workflow API is enabled but no workflow service was provided');
     }
     app.register(workflowRoutes, { workflow, identify });
+    app.register(platformInfoRoutes, { info: platformInfo, identify });
   }
   if (webRoot !== undefined) {
     app.register(webAppRoutes, { root: webRoot });

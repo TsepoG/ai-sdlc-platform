@@ -84,6 +84,8 @@ export function captureLogger() {
  * @param {import('../../src/auth/index.js').AuthService} [options.auth] Sign-in service.
  * @param {import('../../src/auth/index.js').OidcClient} [options.oidc] OpenID Connect client.
  * @param {string} [options.webRoot] Built web app to serve under /app/.
+ * @param {import('../../src/server/routes/platform-info.js').PlatformInfo} [options.platformInfo]
+ *   Data class and model facts.
  * @returns {{ app: import('../../src/server/index.js').AppServer, lines: () => Record<string, unknown>[] }}
  *   The app and a reader for what it logged.
  */
@@ -95,6 +97,7 @@ export function buildTestServer({
   auth,
   oidc,
   webRoot,
+  platformInfo,
 } = {}) {
   const { logger, lines } = captureLogger();
   const app = buildServer({
@@ -106,6 +109,7 @@ export function buildTestServer({
     auth,
     oidc,
     webRoot,
+    platformInfo,
   });
   return { app, lines };
 }

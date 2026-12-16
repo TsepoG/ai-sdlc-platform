@@ -113,3 +113,15 @@ p ins {
 p del {
   background: #fee2e2;
 }
+.data-banner {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: #fff4ce;
+  border-bottom: 1px solid #c8a600;
+  font-weight: bold;
+}
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
