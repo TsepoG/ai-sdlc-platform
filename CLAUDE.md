@@ -35,8 +35,9 @@ stop and ask rather than choosing.
 
 ## Current state
 
-- **Phase:** 05 — timeline, Teams and hardening is next (see
-  `docs/phases/ROADMAP.md`); its phase file isn't written yet.
+- **Phase:** 05 — timeline, Teams and hardening is built (stacked draft PRs
+  from #34); next is the MVP trial on dev, then the stage slices (see
+  `docs/phases/ROADMAP.md`).
 - **MVP target:** core platform + basic Brief agent, signed off around
   12 February 2027.
 - **Phase 00 is done.** The pipeline deployed platform dev successfully.
@@ -65,6 +66,18 @@ stop and ask rather than choosing.
   sign-in and the workflow API on; the smoke test passed. Owner follow-ups:
   create your Cognito user, add it to the five groups, set up TOTP, and walk
   the Brief loop in the browser (README steps 9–10).
+- **Phase 05** (`docs/phases/05-timeline-teams-and-trial-readiness.md`, stacked PRs
+  #34–#46): `DATA_CLASS` with the real model on dev for synthetic data only
+  (ADR 0009) and a confirmation tick box per request; reopening an approved
+  stage by editing; the timeline with Verify history and the agent runs
+  panel; Teams notifications through a channel workflow (`NOTIFIER`,
+  secret `ai-sdlc-platform/<env>/teams-webhook-url`); draft ratings and the
+  Trial page; Brief template v2 with organisation context; Playwright tests
+  for every MVP acceptance criterion (the `e2e` CI job); CloudWatch alarms
+  emailing the `ALARM_EMAIL` repository variable; prod synthesised and tested,
+  not deployed. Owner follow-ups: the Anthropic key, the Teams URL (optional),
+  `ALARM_EMAIL` and its SNS confirmation, then the trial
+  (`docs/trial/README.md`).
 - **Platform dev is running** (`PLATFORM_DEPLOY_ENABLED=true`): merges to
   `main` deploy it, and the deploy smoke test checks `/health`, `/ready`,
   `/stages`, that a same-origin workflow call without a session returns 401
@@ -78,17 +91,18 @@ stop and ask rather than choosing.
   - API framework: Fastify (ADR 0002, accepted).
   - Stage configuration as YAML files in the repo (ADR 0003, accepted).
   - Workflow state in PostgreSQL, no workflow engine for the MVP (ADR 0004,
-    accepted). Required before real data (Phase 05): separate migration-owner
+    accepted). Required before prod and real data: separate migration-owner
     and application database roles.
   - Database: RDS for PostgreSQL 17. Tests need a PostgreSQL too
     (`docker compose up -d`, `TEST_DATABASE_URL`).
   - Code quality: SonarQube Cloud, project key `TsepoG_ai-sdlc-platform`.
   - AWS region: `af-south-1`.
   - AI: Anthropic API adapter first, behind `ALLOW_EXTERNAL_MODEL` (default
-    `false`; config refuses `true` outside local/test) — ADR 0005. Allowing it
-    in a deployed environment is a Phase 05 decision that needs security
-    sign-off. The key lives in the long-lived `ai-sdlc-platform-secrets-<env>`
-    stack.
+    `false`) — ADR 0005. Config refuses it for `platform-prod` and for
+    `DATA_CLASS=live`; dev runs `DATA_CLASS=synthetic` with it on, for
+    requests the owner writes with no client, company or personal data
+    (ADR 0009). Allowing it with real data needs security sign-off. The key
+    lives in the long-lived `ai-sdlc-platform-secrets-<env>` stack.
   - Sign-in: OIDC through a Cognito user pool for now (ADR 0007), TOTP MFA
     required, server-side sessions; the web app is served by the API under
     `/app/` (ADR 0008). Permissions are `config/permissions.yaml`.

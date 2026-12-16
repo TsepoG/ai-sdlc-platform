@@ -170,3 +170,70 @@ describe('signInSettings', () => {
     expect(environment.OIDC_ISSUER).toBe('https://cognito-idp.af-south-1.amazonaws.com/pool');
   });
 });
+
+describe('platform prod, ready but off', () => {
+  /** Prod as the deploy workflow would synthesise it, with synthetic domain and email. */
+  const { stacks } = createApp(
+    new App({
+      context: {
+        platformEnv: 'platform-prod',
+        domainName: 'example.com',
+        hostedZoneId: 'Z0123456789ABCDEFGHIJ',
+        requireDomain: 'true',
+        alarmEmail: 'owner@example.com',
+      },
+    }),
+  );
+  /**
+   * The template of one of prod's stacks.
+   * @param {string} name Stack name.
+   * @returns {Template} Its template.
+   */
+  const template = (name) =>
+    Template.fromStack(
+      /** @type {import('aws-cdk-lib').Stack} */ (stacks.find((each) => each.node.id === name)),
+    );
+  const platform = template('ai-sdlc-platform-platform-prod');
+
+  it('serves HTTPS on app.<domain>', () => {
+    expect(() =>
+      platform.hasResourceProperties('AWS::CertificateManager::Certificate', {
+        DomainName: 'app.example.com',
+      }),
+    ).not.toThrow();
+  });
+
+  it('is for live data, with the external model off and sign-in on', () => {
+    const environment = Object.values(platform.findResources('AWS::ECS::TaskDefinition'))[0]
+      .Properties.ContainerDefinitions[0].Environment;
+
+    expect(environment).toEqual(
+      expect.arrayContaining([
+        { Name: 'DATA_CLASS', Value: 'live' },
+        { Name: 'ALLOW_EXTERNAL_MODEL', Value: 'false' },
+        { Name: 'AUTH_MODE', Value: 'oidc' },
+        { Name: 'PUBLIC_BASE_URL', Value: 'https://app.example.com' },
+      ]),
+    );
+  });
+
+  it('keeps the database: deletion-protected, and snapshotted if the stack goes', () => {
+    const database = Object.values(platform.findResources('AWS::RDS::DBInstance'))[0];
+
+    expect(database.Properties.DeletionProtection).toBe(true);
+    expect(database.DeletionPolicy).toBe('Snapshot');
+  });
+
+  it('requires MFA in its own user pool', () => {
+    expect(() =>
+      template('ai-sdlc-platform-identity-platform-prod').hasResourceProperties(
+        'AWS::Cognito::UserPool',
+        { MfaConfiguration: 'ON' },
+      ),
+    ).not.toThrow();
+  });
+
+  it('has the same alarms as dev', () => {
+    expect(() => platform.resourceCountIs('AWS::CloudWatch::Alarm', 4)).not.toThrow();
+  });
+});

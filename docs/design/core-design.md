@@ -304,14 +304,14 @@ sequences exercised with one gate, rework and upstream-changed logic tested);
 AI layer with Claude adapter, routing and AgentRun cost recording; basic Brief
 agent; web app (create, view/edit as new versions, diff, questions, inbox,
 decisions); SSO and roles; audit log and timeline; MS Teams alerts; platform
-dev and prod on AWS.
+dev on AWS, and platform prod defined and tested but not deployed.
 
 **Out:** Jira/Confluence writes, Figma and GitHub adapters, CodingAgent, stages
 02–07, SLA escalation, retry UI, PDF export, a second model provider.
 
 **Acceptance:**
 
-- 5 real past requests run end to end: create → draft → edit → approve.
+- 5 requests run end to end: create → draft → edit → approve.
 - Editing an approved version creates a new version and reopens review.
 - A decision with a stale package hash is refused.
 - A package author cannot approve it.
@@ -320,13 +320,20 @@ dev and prod on AWS.
 - Swapping the Claude adapter for a stub provider needs only a config change.
 - The product owner rates at least 3 of 5 drafts as a useful starting point.
 
+**Trial:** the MVP trial runs on platform dev with synthetic requests: the
+product owner writes five realistic requests for the trial, with no client,
+company or personal data (ADR 0009, `docs/trial/README.md`). Dev drafts with
+Claude. A trial with real requests waits for platform prod, the database role
+split and security sign-off on the model provider route.
+
 ## 13. Open questions
 
 - Security sign-off: Claude via the Anthropic API, or only via Amazon Bedrock?
 - SSO: which company IdP? For now sign-in is Cognito (ADR 0007), one group per
   role; moving to the company IdP needs config and infra only.
-- MVP trial approver and the 5 past requests.
+- MVP trial approver.
+- Allowing the external model on prod (needs security sign-off; config refuses it for `DATA_CLASS=live` today).
+- When to deploy prod and run a trial with real requests.
 - Durable workflow engine for the Build slice (Step Functions or Temporal); deferred by ADR 0004.
 - Record-retention period for approvals and audit events.
-- Existing brief / epic template for the Brief agent.
-- SonarQube: self-hosted SonarQube or SonarCloud; project key.
+- Existing brief / epic template for the Brief agent (template v2 is the platform's own).

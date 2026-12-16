@@ -64,6 +64,8 @@ export function createApp(app = new App()) {
       anthropicApiKeySecret: secrets.anthropicApiKey,
       teamsWebhookUrlSecret: secrets.teamsWebhookUrl,
       domain,
+      // Not in cdk.json: the deploy workflow passes the ALARM_EMAIL repository variable.
+      alarmEmail: contextString(app, 'alarmEmail', '') || undefined,
       identity: {
         issuerUrl: identity.issuerUrl,
         clientId: identity.client.userPoolClientId,

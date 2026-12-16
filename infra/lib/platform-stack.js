@@ -15,6 +15,7 @@ import { ApplicationProtocol, SslPolicy } from 'aws-cdk-lib/aws-elasticloadbalan
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { HostedZone } from 'aws-cdk-lib/aws-route53';
+import { createAlarms } from './alarms.js';
 import { createArtifactBucket } from './artifact-bucket.js';
 import { createDatabase, POSTGRES_PORT } from './database.js';
 import {
@@ -48,6 +49,7 @@ const CONTENT_KEY_PREFIX = 'sha256/';
  *   the load balancer serves plain HTTP (synth only: deploys refuse to run without a domain).
  * @property {SignInSettings} [identity] Who may sign in, from the identity stack. With a domain,
  *   it turns on sign-in and the workflow API; without one, both stay off.
+ * @property {string} [alarmEmail] Who the alarms email (CDK context `alarmEmail`).
  */
 
 /**
@@ -138,6 +140,7 @@ export class PlatformStack extends Stack {
       teamsWebhookUrlSecret,
       domain,
       identity,
+      alarmEmail,
       ...stackProps
     },
   ) {
@@ -249,6 +252,14 @@ export class PlatformStack extends Stack {
     this.service.targetGroup.configureHealthCheck({
       path: HEALTH_PATH,
       interval: Duration.seconds(HEALTH_CHECK_INTERVAL_SECONDS),
+    });
+
+    this.alarms = createAlarms(this, {
+      platformEnv,
+      logGroup,
+      loadBalancer: this.service.loadBalancer,
+      targetGroup: this.service.targetGroup,
+      email: alarmEmail,
     });
 
     if (domain === undefined) {
