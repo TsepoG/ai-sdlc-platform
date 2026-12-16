@@ -236,7 +236,40 @@ describe('workflow routes', () => {
     const response = await send('GET', `/initiatives/${state.initiativeId}/timeline`, AUTHOR);
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().events.at(-1).action).toBe('initiative.awaiting_stage');
+    expect(response.json().events[0].action).toBe('initiative.awaiting_stage');
+  });
+
+  it('pages the timeline and refuses a malformed cursor (400)', async () => {
+    const first = await send('GET', `/initiatives/${state.initiativeId}/timeline?limit=2`, AUTHOR);
+    const { nextBefore } = first.json();
+    const next = await send(
+      'GET',
+      `/initiatives/${state.initiativeId}/timeline?limit=2&before=${nextBefore}`,
+      AUTHOR,
+    );
+    const bad = await send('GET', `/initiatives/${state.initiativeId}/timeline?before=x`, AUTHOR);
+
+    expect(first.json().events).toHaveLength(2);
+    expect(Number(next.json().events[0].seq)).toBeLessThan(Number(nextBefore));
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('verifies the history (200)', async () => {
+    const response = await send(
+      'GET',
+      `/initiatives/${state.initiativeId}/timeline/verify`,
+      AUTHOR,
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ ok: true, checked: expect.any(Number) });
+  });
+
+  it('lists agent runs (200)', async () => {
+    const response = await send('GET', `/initiatives/${state.initiativeId}/agent-runs`, AUTHOR);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ runs: [] });
   });
 
   it('answers an open question', async () => {

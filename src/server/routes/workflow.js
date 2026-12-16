@@ -10,6 +10,7 @@ import {
   parseInput,
   saveVersionBody,
   submitPackageBody,
+  timelineQuery,
 } from './workflow-schemas.js';
 
 const HTTP_CREATED = 201;
@@ -67,10 +68,23 @@ export async function workflowRoutes(app, { workflow, identify }) {
     return workflow.getInitiative(parseInput(idParams, request.params).id, principal);
   });
 
+  // Newest first, a page at a time; `nextBefore` fetches the next (older) page.
   app.get('/initiatives/:id/timeline', async (request) => {
     const principal = await who(request);
     const { id } = parseInput(idParams, request.params);
-    return { events: await workflow.getTimeline(id, principal) };
+    return workflow.getTimelinePage(id, parseInput(timelineQuery, request.query), principal);
+  });
+
+  app.get('/initiatives/:id/timeline/verify', async (request) => {
+    const principal = await who(request);
+    return workflow.verifyTimeline(parseInput(idParams, request.params).id, principal);
+  });
+
+  app.get('/initiatives/:id/agent-runs', async (request) => {
+    const principal = await who(request);
+    return {
+      runs: await workflow.listAgentRuns(parseInput(idParams, request.params).id, principal),
+    };
   });
 
   app.post('/artifacts/:id/versions', async (request, reply) => {
