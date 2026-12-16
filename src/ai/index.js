@@ -26,6 +26,7 @@ export {
 /** @typedef {import('./contracts.js').RubricCheck} RubricCheck */
 /** @typedef {import('./contracts.js').ModelCall} ModelCall */
 /** @typedef {import('./contracts.js').PreviousDraft} PreviousDraft */
+/** @typedef {import('./contracts.js').AnsweredQuestion} AnsweredQuestion */
 /** @typedef {import('./contracts.js').StageInputVersion} StageInputVersion */
 /** @typedef {import('./contracts.js').DraftArtifact} DraftArtifact */
 /** @typedef {import('./contracts.js').DraftQuestion} DraftQuestion */

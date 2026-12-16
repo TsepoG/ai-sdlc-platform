@@ -58,7 +58,13 @@ import { insertVersion } from './versions.js';
  *   with the stage run (for the first stage, the request and notes).
  * @property {PreviousDraft[]} previousDraft Latest version of each output, if any.
  * @property {string[]} priorFeedback Feedback from "request changes" decisions, oldest first.
+ * @property {import('../ai/index.js').AnsweredQuestion[]} answeredQuestions Answered open
+ *   questions on this stage run's versions, oldest answer first, with a neutral label for who
+ *   answered.
  */
+
+/** How the model is told who answered: people are never named or identified to it. */
+export const ANSWERED_BY = Object.freeze({ user: 'a reviewer', other: 'the platform' });
 
 /**
  * The step of a stage that the agent drafts, by definition.
@@ -236,7 +242,9 @@ async function latestVersions(deps, stageRunId) {
 
 /**
  * Load what the agent drafts from: the approved upstream package, the versions supplied with the
- * stage run that are not its outputs, the current drafts of its outputs and reviewer feedback.
+ * stage run that are not its outputs, the current drafts of its outputs, reviewer feedback and the
+ * open questions people have answered. Questions on any version of the stage run's artifacts
+ * count, so one answered before the first draft (on the request) is included too.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {DraftingStep} step Step being drafted.
  * @returns {Promise<AgentInputs>} Inputs, previous draft and feedback.
@@ -260,6 +268,18 @@ export async function loadAgentInputs(deps, step) {
      ORDER BY d.decided_at`,
     [step.stageRunId],
   );
+  // Who answered comes from the answer's audit event, as a label only: the ID is never selected.
+  const { rows: answered } = await deps.pool.query(
+    `SELECT q.text, q.answer,
+       EXISTS (SELECT 1 FROM audit_events e
+               WHERE e.action = 'question.answered' AND e.entity_type = 'open_question'
+                 AND e.entity_id = q.id::text AND e.actor_type = 'user') AS by_user
+     FROM open_questions q JOIN artifact_versions v ON v.id = q.version_id
+     JOIN artifacts a ON a.id = v.artifact_id
+     WHERE a.stage_run_id = $1 AND q.status = 'answered'
+     ORDER BY q.answered_at, q.id`,
+    [step.stageRunId],
+  );
   /** @type {(row: VersionRow) => Promise<string>} */
   const read = (row) => deps.contentStore.get(row.content_key);
   return {
@@ -275,6 +295,11 @@ export async function loadAgentInputs(deps, step) {
       drafts.map(async (row) => ({ type: row.type, versionId: row.id, content: await read(row) })),
     ),
     priorFeedback: feedback.map((row) => row.feedback),
+    answeredQuestions: answered.map((row) => ({
+      question: row.text,
+      answer: row.answer,
+      answeredBy: row.by_user ? ANSWERED_BY.user : ANSWERED_BY.other,
+    })),
   };
 }
 

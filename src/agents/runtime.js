@@ -164,6 +164,7 @@ function buildContext(step, agent, loaded, callModel) {
     templateVersion: agent.templateVersion,
     priorFeedback: loaded.priorFeedback,
     previousDraft: loaded.previousDraft,
+    answeredQuestions: loaded.answeredQuestions,
     callModel,
   };
 }

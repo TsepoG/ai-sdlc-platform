@@ -10,7 +10,7 @@ import {
   NotFoundError,
   ProviderError,
 } from '../../src/errors/index.js';
-import { createAgentRunStore } from '../../src/initiatives/index.js';
+import { ANSWERED_BY, createAgentRunStore } from '../../src/initiatives/index.js';
 import {
   activeRun,
   AUTHOR,
@@ -18,6 +18,7 @@ import {
   READER,
   REVIEWER,
   withRoles,
+  worker,
 } from '../initiatives/harness.js';
 import { createScriptedProvider, toolCall } from './scripted-provider.js';
 import { writeTool } from './tool-doubles.js';
@@ -353,6 +354,101 @@ describe('runStageAgent: a successful run', () => {
       1, 2, 1, 2, 1, 2, 1, 2,
     ]);
     expect((await activeRun(harness, initiativeId, 'brief')).state).toBe('active');
+  });
+});
+
+/**
+ * The open questions on a stage run's versions, oldest first.
+ * @param {string} stageRunId Stage run.
+ * @returns {Promise<{ id: string, text: string }[]>} Questions.
+ */
+async function questionsOf(stageRunId) {
+  const { rows } = await harness.db.pool.query(
+    `SELECT q.id, q.text FROM open_questions q JOIN artifact_versions v ON v.id = q.version_id
+     JOIN artifacts a ON a.id = v.artifact_id WHERE a.stage_run_id = $1
+     ORDER BY q.created_at, q.id`,
+    [stageRunId],
+  );
+  return rows;
+}
+
+describe('runStageAgent: answered open questions', () => {
+  it('gives a re-draft the answered questions, oldest first, and never an open one', async () => {
+    const { stageRunId } = await newInitiative();
+    const asking = briefAgent({
+      draft: async () =>
+        fullDraft([
+          { text: 'Which regions launch first?', blocking: false },
+          { text: 'Is there a points cap?', blocking: false },
+        ]),
+    });
+    const first = await runStageAgent(runtimeDeps(textProvider(), asking.agent), stageRunId);
+    const [answered, open] = await questionsOf(stageRunId);
+    await harness.service.answerQuestion(
+      answered.id,
+      { answer: 'Gauteng first.' },
+      withRoles(REVIEWER, ['product-owner']),
+    );
+    const submitted = await harness.service.submitPackage(
+      stageRunId,
+      first.outputVersionIds,
+      AUTHOR,
+    );
+    await harness.service.decide(
+      /** @type {string} */ (submitted.gateRunId),
+      { outcome: 'request_changes', packageHash: submitted.packageHash, feedback: 'Use it.' },
+      withRoles(REVIEWER, ['product-owner']),
+    );
+    const { agent, contexts } = briefAgent();
+
+    await runStageAgent(runtimeDeps(textProvider(), agent), stageRunId);
+
+    expect(contexts[0].answeredQuestions).toEqual([
+      { question: answered.text, answer: 'Gauteng first.', answeredBy: ANSWERED_BY.user },
+    ]);
+    expect(contexts[0].answeredQuestions.map((each) => each.question)).not.toContain(open.text);
+    // People are never named or identified to the model.
+    expect(JSON.stringify(contexts[0].answeredQuestions)).not.toContain(REVIEWER.id);
+  });
+
+  it('includes a question answered before the first draft', async () => {
+    const { initiativeId, stageRunId } = await newInitiative();
+    const request = (await activeRun(harness, initiativeId, 'brief')).artifacts.find(
+      (artifact) => artifact.type === 'business-request',
+    );
+    const asked = await harness.service.addOpenQuestion(
+      /** @type {string} */ (request?.latestVersionId),
+      { text: 'Who funds the pilot?', blocking: false },
+      AUTHOR,
+    );
+    await harness.service.answerQuestion(asked.id, { answer: 'Marketing.' }, AUTHOR);
+    const { agent, contexts } = briefAgent();
+
+    await runStageAgent(runtimeDeps(textProvider(), agent), stageRunId);
+
+    expect(contexts[0].answeredQuestions).toEqual([
+      { question: 'Who funds the pilot?', answer: 'Marketing.', answeredBy: ANSWERED_BY.user },
+    ]);
+  });
+
+  it('labels an answer from anyone but a person as the platform', async () => {
+    const { initiativeId, stageRunId } = await newInitiative();
+    const request = (await activeRun(harness, initiativeId, 'brief')).artifacts.find(
+      (artifact) => artifact.type === 'business-request',
+    );
+    const asked = await harness.service.addOpenQuestion(
+      /** @type {string} */ (request?.latestVersionId),
+      { text: 'Which channel?', blocking: false },
+      AUTHOR,
+    );
+    await harness.service.answerQuestion(asked.id, { answer: 'App.' }, worker('bot-1', 'agent'));
+    const { agent, contexts } = briefAgent();
+
+    await runStageAgent(runtimeDeps(textProvider(), agent), stageRunId);
+
+    expect(contexts[0].answeredQuestions).toEqual([
+      { question: 'Which channel?', answer: 'App.', answeredBy: ANSWERED_BY.other },
+    ]);
   });
 });
 

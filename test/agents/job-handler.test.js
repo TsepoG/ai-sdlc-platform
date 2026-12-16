@@ -63,6 +63,27 @@ function failingProvider() {
 }
 
 /**
+ * The offline stub, recording every request it is sent.
+ * @returns {{ provider: ModelProvider, requests: import('../../src/ai/index.js').CompletionRequest[] }}
+ *   The provider and the requests it got.
+ */
+function recordingStub() {
+  const stub = createStubProvider();
+  /** @type {import('../../src/ai/index.js').CompletionRequest[]} */
+  const requests = [];
+  return {
+    requests,
+    provider: {
+      ...stub,
+      async complete(request) {
+        requests.push(request);
+        return stub.complete(request);
+      },
+    },
+  };
+}
+
+/**
  * A job worker running agent-run jobs with the Brief agent on the given provider. Retries are
  * due at once.
  * @param {ModelProvider} provider Provider every stage resolves to.
@@ -383,5 +404,50 @@ describe('pauseDraftingStep', () => {
     ).toBe(false);
     expect(await store().pauseDraftingStep({ stageRunId, cycle: 2 })).toBe(false);
     expect(await draftingStates(initiativeId)).toEqual([[1, 'running']]);
+  });
+});
+
+describe('re-drafting with answered questions', () => {
+  it('sends the answers to the provider, escaped, and never an open question as answered', async () => {
+    const { initiativeId, stageRunId } = await newInitiative();
+    await drain(agentWorker(createStubProvider()));
+    const { rows: questions } = await harness.db.pool.query(
+      `SELECT q.id, q.text FROM open_questions q JOIN artifact_versions v ON v.id = q.version_id
+       JOIN artifacts a ON a.id = v.artifact_id WHERE a.stage_run_id = $1
+       ORDER BY q.created_at, q.id`,
+      [stageRunId],
+    );
+    expect(questions.length).toBeGreaterThan(1);
+    const [answered, ...open] = questions;
+    await harness.service.answerQuestion(
+      answered.id,
+      { answer: 'Gauteng <first>, then the coast.' },
+      withRoles(REVIEWER, ['product-owner']),
+    );
+    const run = await activeRun(harness, initiativeId, 'brief');
+    const outputs = ['feature-hypothesis', 'user-journeys', 'nfrs', 'epics'];
+    const versions = run.artifacts
+      .filter((artifact) => outputs.includes(artifact.type))
+      .map((artifact) => /** @type {string} */ (artifact.latestVersionId));
+    const submitted = await harness.service.submitPackage(stageRunId, versions, AUTHOR);
+    await harness.service.decide(
+      /** @type {string} */ (submitted.gateRunId),
+      { outcome: 'request_changes', packageHash: submitted.packageHash, feedback: 'Use it.' },
+      withRoles(REVIEWER, ['product-owner']),
+    );
+    const { provider, requests } = recordingStub();
+
+    await drain(agentWorker(provider));
+
+    expect(requests.length).toBeGreaterThan(0);
+    const sent = JSON.stringify(requests[0].messages);
+    expect(sent).toContain('<answer>Gauteng &lt;first&gt;, then the coast.</answer>');
+    expect(sent).toContain('answered-by=\\"a reviewer\\"');
+    expect(sent).not.toContain(REVIEWER.id);
+    const answers = sent.match(/<answered-question/g) ?? [];
+    expect(answers).toHaveLength(1);
+    for (const question of open) {
+      expect(sent).not.toContain(`<question>${question.text}</question>`);
+    }
   });
 });
