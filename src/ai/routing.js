@@ -12,6 +12,11 @@ const VARIABLE_PATTERN = /\$\{([A-Z_][A-Z0-9_]*)\}/g;
 const routeSchema = z.strictObject({
   provider: z.string().min(1),
   model: z.string().min(1),
+  // Prompt template version the stage's agent drafts with, e.g. brief/v2 (default: the agent's own).
+  template: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]*\/v\d+$/, 'must look like <agent>/v<number>')
+    .optional(),
 });
 
 const routingSchema = z.strictObject({
@@ -27,6 +32,7 @@ const routingSchema = z.strictObject({
  * @typedef {object} Route
  * @property {string} provider Provider ID, matching a registered ModelProvider's `id`.
  * @property {string} model Model ID passed to the provider.
+ * @property {string} [template] Prompt template version for the stage's agent, e.g. `brief/v2`.
  */
 
 /**

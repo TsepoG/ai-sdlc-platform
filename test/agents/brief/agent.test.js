@@ -75,7 +75,7 @@ describe('createBriefAgent', () => {
     const stage = await readFile(join(CONFIG, 'stages/01-brief.yaml'), 'utf8');
 
     expect(stage).toContain(`agent: ${agent.key}`);
-    expect(agent).toMatchObject({ key: BRIEF_AGENT_KEY, templateVersion: 'brief/v1' });
+    expect(agent).toMatchObject({ key: BRIEF_AGENT_KEY, templateVersion: 'brief/v2' });
     expect(agent.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
@@ -246,8 +246,8 @@ describe('the Brief agent end to end, with external models switched off', () => 
       [stageRunId],
     );
     expect(rows).toEqual([
-      { template_version: 'brief/v1', provider: 'stub', status: 'succeeded' },
-      { template_version: 'brief/v1', provider: 'stub', status: 'succeeded' },
+      { template_version: 'brief/v2', provider: 'stub', status: 'succeeded' },
+      { template_version: 'brief/v2', provider: 'stub', status: 'succeeded' },
     ]);
   });
 });

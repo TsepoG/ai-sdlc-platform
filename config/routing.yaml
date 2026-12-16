@@ -6,7 +6,8 @@
 default: { provider: stub, model: stub-model }
 fallback: { provider: stub, model: stub-model }
 stages:
-  brief: { provider: anthropic, model: '${BRIEF_MODEL}' }
+  # template: the Brief prompt version (config/templates/brief/<version>); v1 still loads.
+  brief: { provider: anthropic, model: '${BRIEF_MODEL}', template: brief/v2 }
   ux-design: { provider: stub, model: stub-model }
   tech-design: { provider: stub, model: stub-model }
   work-breakdown: { provider: stub, model: stub-model }

@@ -7,12 +7,14 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 import { ConfigError } from '../../errors/index.js';
 import { BRIEF_CHECK_IDS } from './rubric.js';
-import { briefJsonSchema } from './schema.js';
+import { BRIEF_OUTPUT_SCHEMAS, briefJsonSchema } from './schema.js';
 
 /** @import { RubricItem } from './rubric.js' */
 
-/** Template version the Brief agent drafts with: `brief/<folder>`. */
-export const BRIEF_TEMPLATE_VERSION = 'brief/v1';
+/** Template version the Brief agent drafts with unless routing names another: `brief/<folder>`. */
+export const BRIEF_TEMPLATE_VERSION = 'brief/v2';
+
+/** @typedef {import('./schema.js').BriefTemplateVersion} BriefTemplateVersion */
 
 const rubricSchema = z.strictObject({
   checks: z
@@ -27,21 +29,30 @@ const rubricSchema = z.strictObject({
 
 /**
  * @typedef {object} BriefTemplate
- * @property {string} version Template version, e.g. `brief/v1`.
+ * @property {BriefTemplateVersion} version Template version, e.g. `brief/v2`.
  * @property {string} system System prompt.
  * @property {Record<string, unknown>} outputSchema JSON Schema of the output.
+ * @property {import('zod').ZodType<import('./schema.js').BriefOutput>} parser The same schema, to
+ *   check what the model returns.
  * @property {ReadonlyArray<RubricItem>} rubric Self-check items.
  */
 
 /**
- * Load and check the Brief template from `<templatesDir>/brief/v1`. The output schema file must
+ * Load and check a Brief template from `<templatesDir>/<version>`. The output schema file must
  * match the schema the agent validates with, so the two can never drift apart.
  * @param {string} templatesDir Templates directory, e.g. `config/templates`.
+ * @param {string} [version] Template version (default `BRIEF_TEMPLATE_VERSION`).
  * @returns {Promise<Readonly<BriefTemplate>>} The template.
- * @throws {ConfigError} When a file is missing or invalid.
+ * @throws {ConfigError} When the version is unknown, or a file is missing or invalid.
  */
-export async function loadBriefTemplate(templatesDir) {
-  const dir = join(templatesDir, BRIEF_TEMPLATE_VERSION);
+export async function loadBriefTemplate(templatesDir, version = BRIEF_TEMPLATE_VERSION) {
+  if (!Object.hasOwn(BRIEF_OUTPUT_SCHEMAS, version)) {
+    throw new ConfigError(
+      `Unknown Brief template ${version}; expected one of: ${Object.keys(BRIEF_OUTPUT_SCHEMAS).join(', ')}`,
+    );
+  }
+  const known = /** @type {BriefTemplateVersion} */ (version);
+  const dir = join(templatesDir, known);
   /** @type {(name: string) => Promise<string>} */
   const read = async (name) => {
     try {
@@ -57,7 +68,7 @@ export async function loadBriefTemplate(templatesDir) {
     throw new ConfigError('Brief template system.md is empty');
   }
   const outputSchema = parseJson(await read('output.schema.json'));
-  if (!isDeepStrictEqual(outputSchema, briefJsonSchema())) {
+  if (!isDeepStrictEqual(outputSchema, briefJsonSchema(known))) {
     throw new ConfigError(
       'Brief template output.schema.json does not match the agent schema; regenerate it',
     );
@@ -69,9 +80,10 @@ export async function loadBriefTemplate(templatesDir) {
     );
   }
   return Object.freeze({
-    version: BRIEF_TEMPLATE_VERSION,
+    version: known,
     system,
     outputSchema,
+    parser: BRIEF_OUTPUT_SCHEMAS[known],
     rubric: Object.freeze(rubric.data.checks.map((item) => Object.freeze(item))),
   });
 }

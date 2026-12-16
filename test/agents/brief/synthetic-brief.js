@@ -1,13 +1,30 @@
 // @ts-check
 // A synthetic, schema-valid Brief. No real company data.
 
-/** @import { BriefOutput } from '../../../src/agents/brief/schema.js' */
+/** @import { BriefOutputV1, BriefOutputV2 } from '../../../src/agents/brief/schema.js' */
 
 /**
- * A complete Brief that passes every rubric check.
- * @returns {BriefOutput} The Brief.
+ * A complete v2 Brief that passes every rubric check.
+ * @returns {BriefOutputV2} The Brief.
  */
 export function syntheticBrief() {
+  const v1 = syntheticBriefV1();
+  return {
+    ...v1,
+    featureHypothesis: {
+      statement:
+        'We believe a points reminder at checkout for regular shoppers will raise redemptions, measured by points redeemed per month.',
+      ...v1.featureHypothesis,
+    },
+    businessRules: [{ rule: 'Points expire after 12 months', source: 'stated' }],
+  };
+}
+
+/**
+ * A complete v1 Brief: no hypothesis statement and no business rules.
+ * @returns {BriefOutputV1} The Brief.
+ */
+export function syntheticBriefV1() {
   return {
     featureHypothesis: {
       problem: 'Shoppers at a fictional store forget to use their points.',

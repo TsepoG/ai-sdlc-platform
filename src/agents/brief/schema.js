@@ -20,8 +20,8 @@ const source = z
   .enum(['stated', 'assumed'])
   .describe('"stated" if the inputs say this; "assumed" if you inferred it.');
 
-/** What the Brief agent returns: the Brief's sections, its assumptions and its open questions. */
-export const briefOutputSchema = z.strictObject({
+/** What the v1 Brief agent returns: the Brief's sections, its assumptions and its open questions. */
+export const briefOutputSchemaV1 = z.strictObject({
   featureHypothesis: z.strictObject({
     problem: z.string().describe('The problem the feature solves, for whom.'),
     users: z.array(z.string()).describe('Who has the problem.'),
@@ -66,15 +66,53 @@ export const briefOutputSchema = z.strictObject({
   ),
 });
 
-/** @typedef {z.infer<typeof briefOutputSchema>} BriefOutput */
+/**
+ * What the v2 Brief agent returns: v1 plus a testable hypothesis statement, and business rules
+ * kept apart from the NFRs.
+ */
+export const briefOutputSchema = z.strictObject({
+  featureHypothesis: z.strictObject({
+    statement: z
+      .string()
+      .describe(
+        'One testable sentence: "We believe [change] for [users] will [outcome], measured by [measure]."',
+      ),
+    ...briefOutputSchemaV1.shape.featureHypothesis.shape,
+  }),
+  userJourneys: briefOutputSchemaV1.shape.userJourneys,
+  businessRules: z
+    .array(z.strictObject({ rule: z.string(), source }))
+    .describe(
+      'Rules the feature must enforce, such as "a link expires after 7 days". Not NFRs: NFRs are quality attributes.',
+    ),
+  nfrs: briefOutputSchemaV1.shape.nfrs,
+  epics: briefOutputSchemaV1.shape.epics,
+  assumptions: briefOutputSchemaV1.shape.assumptions,
+  openQuestions: briefOutputSchemaV1.shape.openQuestions,
+});
+
+/** @typedef {z.infer<typeof briefOutputSchemaV1>} BriefOutputV1 */
+/** @typedef {z.infer<typeof briefOutputSchema>} BriefOutputV2 */
+/** @typedef {BriefOutputV1 | BriefOutputV2} BriefOutput A Brief of either template version. */
+
+/** The output schema of each Brief template version. */
+export const BRIEF_OUTPUT_SCHEMAS = Object.freeze({
+  'brief/v1': briefOutputSchemaV1,
+  'brief/v2': briefOutputSchema,
+});
+
+/** @typedef {keyof typeof BRIEF_OUTPUT_SCHEMAS} BriefTemplateVersion */
 
 /**
  * The JSON Schema sent to the model, derived from the Zod schema. The template's
  * `output.schema.json` must equal it (tested), so the file a reviewer reads is what is sent.
+ * @param {BriefTemplateVersion} [version] Template version (default v2).
  * @returns {Record<string, unknown>} JSON Schema without the `$schema` key.
  */
-export function briefJsonSchema() {
-  const schema = /** @type {Record<string, unknown>} */ (z.toJSONSchema(briefOutputSchema));
+export function briefJsonSchema(version = 'brief/v2') {
+  const schema = /** @type {Record<string, unknown>} */ (
+    z.toJSONSchema(BRIEF_OUTPUT_SCHEMAS[version])
+  );
   delete schema.$schema;
   return schema;
 }

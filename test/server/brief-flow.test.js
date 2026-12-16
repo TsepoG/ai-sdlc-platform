@@ -123,7 +123,7 @@ describe('the Brief stage with its agent, end to end', () => {
       'SELECT provider, model, template_version, status FROM agent_runs',
     );
     expect(rows).toEqual([
-      { provider: 'stub', model: 'stub-model', template_version: 'brief/v1', status: 'succeeded' },
+      { provider: 'stub', model: 'stub-model', template_version: 'brief/v2', status: 'succeeded' },
     ]);
   });
 });

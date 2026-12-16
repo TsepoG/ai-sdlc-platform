@@ -61,6 +61,8 @@ const DEFAULT_MODELS_FILE = 'config/models.yaml';
 const DEFAULT_ROUTING_FILE = 'config/routing.yaml';
 /** Versioned prompt templates and rubrics, relative to the working directory. */
 const DEFAULT_TEMPLATES_DIR = 'config/templates';
+/** Organisation context for the agents (region, regulations), relative to the working directory. */
+const DEFAULT_CONTEXT_FILE = 'config/context.yaml';
 const DEFAULT_SESSION_IDLE_MINUTES = 120;
 const DEFAULT_SESSION_MAX_HOURS = 12;
 const DEFAULT_AUTH_CLEANUP_INTERVAL_MS = 3_600_000;
@@ -144,16 +146,18 @@ const baseSchema = z.object({
   NOTIFIER: z.enum(NOTIFIERS).default('log'),
   // A secret: the Teams workflow's webhook URL. Not validated here, so a placeholder value only
   // means the log notifier (with a warning) rather than a service that won't start.
-  TEAMS_WEBHOOK_URL: z.string().min(1).optional(),
+  TEAMS_WEBHOOK_URL: z.string().trim().min(1).optional(),
   // Off by default: security has not signed off sending company data to an external model.
   ALLOW_EXTERNAL_MODEL: booleanFlag.default(false),
-  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  // Trimmed: a key read from a file (file:// or Get-Content) usually ends in a newline.
+  ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
   BRIEF_MODEL: z.string().min(1),
   MODEL_TIMEOUT_MS: positiveInt.default(DEFAULT_MODEL_TIMEOUT_MS),
   MODEL_MAX_RETRIES: nonNegativeInt.default(DEFAULT_MODEL_MAX_RETRIES),
   MODELS_FILE: z.string().min(1).default(DEFAULT_MODELS_FILE),
   ROUTING_FILE: z.string().min(1).default(DEFAULT_ROUTING_FILE),
   TEMPLATES_DIR: z.string().min(1).default(DEFAULT_TEMPLATES_DIR),
+  CONTEXT_FILE: z.string().min(1).default(DEFAULT_CONTEXT_FILE),
 });
 
 /**

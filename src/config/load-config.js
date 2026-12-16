@@ -65,6 +65,7 @@ const MS_PER_HOUR = 3_600_000;
  * @property {string} modelsFile Models catalogue (prices, context sizes).
  * @property {string} routingFile Routing configuration.
  * @property {string} templatesDir Versioned prompt templates and rubrics.
+ * @property {string} contextFile Organisation context for the agents (region, regulations).
  */
 
 /**
@@ -189,6 +190,7 @@ export function loadConfig(source = process.env) {
       modelsFile: env.MODELS_FILE,
       routingFile: env.ROUTING_FILE,
       templatesDir: env.TEMPLATES_DIR,
+      contextFile: env.CONTEXT_FILE,
     }),
   });
 }
