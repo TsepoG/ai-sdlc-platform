@@ -17,10 +17,12 @@ const CONFLICT = /** @type {Record<string, string>} */ ({
  * Run one change against the API: busy while it runs, the server's message if it is refused,
  * and a reload of the page once it is done. A conflict (409) reloads too, and says why.
  * @param {() => void} reload Reload the page's data.
+ * @param {(message: string) => void} [onConflict] Show a conflict's message elsewhere: the
+ *   reload can take this form off the page, and its message with it.
  * @returns {{ busy: boolean, error: string | null, run: (call: () => Promise<unknown>) => Promise<boolean> }}
  *   State, and `run`, which resolves to whether the call succeeded.
  */
-export function useAction(reload) {
+export function useAction(reload, onConflict) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   /** @param {() => Promise<unknown>} call The API call. */
@@ -33,11 +35,15 @@ export function useAction(reload) {
       return true;
     } catch (failure) {
       const refused = failure instanceof ApiError && failure.status === 409;
-      setError(
-        refused
-          ? (CONFLICT[failure.code] ?? failure.message)
-          : /** @type {Error} */ (failure).message,
-      );
+      if (refused && onConflict !== undefined) {
+        onConflict(CONFLICT[failure.code] ?? failure.message);
+      } else {
+        setError(
+          refused
+            ? (CONFLICT[failure.code] ?? failure.message)
+            : /** @type {Error} */ (failure).message,
+        );
+      }
       if (refused) {
         reload();
       }
@@ -172,13 +178,14 @@ export function SubmitPackage({ run, reload }) {
 /**
  * Decide an open gate: approve, request changes (with feedback) or reject. The decision carries
  * the package hash on screen, so the server refuses it if the package has changed since.
- * @param {{ gate: import('./types.js').StageRunView['gates'][number], packageHash: string, reload: () => void }} props
- *   Gate, the hash of its package and reload.
+ * @param {{ gate: import('./types.js').StageRunView['gates'][number], packageHash: string, reload: () => void, onConflict?: (message: string) => void }} props
+ *   Gate, the hash of its package, reload and, optionally, where to show a conflict: the reload
+ *   after one usually closes the gate, which takes this form off the page.
  * @returns {import('react').ReactElement} The form.
  */
-export function DecidePanel({ gate, packageHash, reload }) {
+export function DecidePanel({ gate, packageHash, reload, onConflict }) {
   const id = useId();
-  const { busy, error, run } = useAction(reload);
+  const { busy, error, run } = useAction(reload, onConflict);
   const [outcome, setOutcome] = useState('approve');
   /** @param {import('react').FormEvent<HTMLFormElement>} event Submit. */
   const submit = (event) => {

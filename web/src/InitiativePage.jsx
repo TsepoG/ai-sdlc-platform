@@ -1,4 +1,5 @@
 // @ts-check
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AgentRuns } from './AgentRuns.jsx';
 import { DecidePanel, Questions, RerunAgent, SubmitPackage } from './Review.jsx';
@@ -55,6 +56,8 @@ export function InitiativePage() {
  */
 function StageRun({ run, reload }) {
   const me = useMe();
+  // A refused decision's message lives here: the reload after it closes the gate's form.
+  const [conflict, setConflict] = useState(/** @type {string | null} */ (null));
   // Open gates for the person's roles, each with the package it decides.
   const deciding = run.gates.flatMap((gate) => {
     const pkg = run.packages.find((each) => each.id === gate.packageId);
@@ -110,8 +113,19 @@ function StageRun({ run, reload }) {
       )}
       <Questions run={run} reload={reload} />
       <SubmitPackage run={run} reload={reload} />
+      {conflict !== null && (
+        <p role="alert" className="error">
+          {conflict}
+        </p>
+      )}
       {deciding.map(({ gate, packageHash }) => (
-        <DecidePanel key={gate.id} gate={gate} packageHash={packageHash} reload={reload} />
+        <DecidePanel
+          key={gate.id}
+          gate={gate}
+          packageHash={packageHash}
+          reload={reload}
+          onConflict={setConflict}
+        />
       ))}
     </section>
   );
