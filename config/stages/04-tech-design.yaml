@@ -1,12 +1,14 @@
 # The TDF paper and its forum approval apply only to architecture-level changes.
 key: tech-design
 name: Tech design
-order: 3
+order: 4
 enabled: false
 requiredInputs:
   - { type: validated-epic, fromStage: ux-design }
   - { type: figma-designs, fromStage: ux-design }
-  - { type: nfrs, fromStage: brief }
+  # Replaces the Brief's nfrs: the detailed non-functional requirements refine them (ADR 0010).
+  - { type: functional-requirements, fromStage: requirements-analysis }
+  - { type: non-functional-requirements, fromStage: requirements-analysis }
 outputs: [architecture-design, e2e-tech-design, data-model, tdf-paper]
 agent: tech-design-agent
 steps:
@@ -19,4 +21,4 @@ steps:
       slaHours: 48,
       condition: initiative.flags.requiresTdf,
     }
-reworkTargets: [brief, ux-design]
+reworkTargets: [brief, requirements-analysis, ux-design]

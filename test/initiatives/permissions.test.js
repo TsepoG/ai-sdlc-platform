@@ -21,9 +21,11 @@ let target;
 
 beforeAll(async () => {
   harness = await createHarness({
-    // ux-design is off in the MVP; turned on here to show the requester's Brief-only rights.
+    // requirements-analysis is off in the MVP; turned on here to show the requester's Brief-only rights.
     adjustStages: (stages) =>
-      stages.map((stage) => (stage.key === 'ux-design' ? { ...stage, enabled: true } : stage)),
+      stages.map((stage) =>
+        stage.key === 'requirements-analysis' ? { ...stage, enabled: true } : stage,
+      ),
   });
 });
 
@@ -158,10 +160,10 @@ describe('the permission matrix in the workflow service', () => {
       { outcome: 'approve', packageHash: submitted.packageHash },
       REVIEWER,
     );
-    const run = await activeRun(harness, target.initiativeId, 'ux-design');
+    const run = await activeRun(harness, target.initiativeId, 'requirements-analysis');
     const artifactId = run.artifacts[0].id;
     const save = (/** @type {Principal} */ p) =>
-      harness.service.saveVersion(artifactId, { content: 'UX' }, p);
+      harness.service.saveVersion(artifactId, { content: 'Requirements' }, p);
 
     await expect(save(withRoles(AUTHOR, ['requester']))).rejects.toThrow(NotAuthorisedError);
     await expect(save(withRoles(AUTHOR, ['contributor']))).resolves.toBeDefined();

@@ -112,7 +112,10 @@ describe('the Brief stage with its agent, end to end', () => {
     expect(decided.json().move).toEqual({ kind: 'stage_approved' });
 
     const after = await send('GET', `/initiatives/${initiativeId}`, REQUESTER);
-    expect(after.json()).toMatchObject({ status: 'awaiting_stage', currentStageKey: 'ux-design' });
+    expect(after.json()).toMatchObject({
+      status: 'awaiting_stage',
+      currentStageKey: 'requirements-analysis',
+    });
     const timeline = await send('GET', `/initiatives/${initiativeId}/timeline`, REQUESTER);
     /** @type {Array<{ action: string }>} */
     const events = timeline.json().events;

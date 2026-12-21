@@ -17,14 +17,14 @@ afterEach(async () => {
 });
 
 describe('GET /stages', () => {
-  it('lists the seven stages in order with key, name, order and enabled', async () => {
+  it('lists the eight stages in order with key, name, order and enabled', async () => {
     ({ app } = buildTestServer({ stages }));
 
     const response = await app.inject({ method: 'GET', url: '/stages' });
 
     expect(response.statusCode).toBe(200);
     const body = response.json();
-    expect(body.stages).toHaveLength(7);
+    expect(body.stages).toHaveLength(8);
     expect(body.stages[0]).toMatchObject({ key: 'brief', name: 'Brief', order: 1, enabled: true });
     expect(body.stages.map((/** @type {{ key: string }} */ stage) => stage.key)).toEqual(
       stages.map((stage) => stage.key),

@@ -13,8 +13,9 @@ artifact and a named human approves the exact version before work moves on.
 
 - **Unit of work:** an _Initiative_ (one feature or change request) carrying a
   versioned, traceable set of artifacts and approvals.
-- **Seven stages, in order:** Brief → UX design → Tech design → Work breakdown →
-  Build → Deploy → Test.
+- **Eight stages, in order:** Brief → Requirements analysis → UX design → Tech
+  design → Work breakdown → Build → Deploy → Test (Requirements analysis since
+  21 Dec 2026, ADR 0010).
 - **Lifecycle per stage:** draft → human review → changes requested or approved
   → handoff to the next stage.
 - **Existing tools stay the systems of record:** Jira, Confluence, Figma and
@@ -24,15 +25,16 @@ artifact and a named human approves the exact version before work moves on.
 
 ## 2. Stages
 
-| #   | Stage          | Inputs                              | Agent drafts                                                                                    | Approval                                                                               |
-| --- | -------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 01  | Brief          | Business request, stakeholder notes | Feature hypothesis, user journeys, NFRs, epics                                                  | Epic approval · Product owner                                                          |
-| 02  | UX design      | Epics, user journeys                | Figma wireframes and UI designs, UI prototype in the frontend app, BFF mock, prototype PR       | Validate epic · UX lead                                                                |
-| 03  | Tech design    | Validated epic, Figma, NFRs         | Architecture design, E2E tech design, data model; TDF paper only for architecture-level changes | Design review · Solution architect (+ TDF approval forum when a TDF paper is required) |
-| 04  | Work breakdown | Tech design, validated epic         | Stories, acceptance criteria, test cases                                                        | Refinement · Tech lead                                                                 |
-| 05  | Build          | Stories and AC, test cases          | Code, tests, PR; tests run **before the PR** and again **in dev after merge**                   | PR review · Senior engineer                                                            |
-| 06  | Deploy         | Build passing in dev                | Release plan for SIT, UAT, preprod; rollback plan                                               | Release approval · Release manager                                                     |
-| 07  | Test           | Test cases, approved release plan   | Per environment: **deploy → test → sign-off** for SIT, then UAT, then preprod if required       | SIT · QA lead; UAT · Business owner; preprod · Release manager                         |
+| #   | Stage                 | Inputs                                                            | Agent drafts                                                                                                                                                                                               | Approval                                                                               |
+| --- | --------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 01  | Brief                 | Business request, stakeholder notes                               | Feature hypothesis, user journeys, NFRs, epics                                                                                                                                                             | Epic approval · Product owner                                                          |
+| 02  | Requirements analysis | Feature hypothesis, user journeys, NFRs, epics                    | Scope and assumptions, stakeholders and roles, business rules, functional and non-functional requirements, data requirements, integrations and dependencies, traceability matrix, decisions log (ADR 0010) | Requirements approval · Product owner (interim, decided at the slice)                  |
+| 03  | UX design             | Epics, user journeys, functional and non-functional reqs          | Figma wireframes and UI designs, UI prototype in the frontend app, BFF mock, prototype PR                                                                                                                  | Validate epic · UX lead                                                                |
+| 04  | Tech design           | Validated epic, Figma, functional and non-functional reqs         | Architecture design, E2E tech design, data model; TDF paper only for architecture-level changes                                                                                                            | Design review · Solution architect (+ TDF approval forum when a TDF paper is required) |
+| 05  | Work breakdown        | Tech design, validated epic, functional reqs, traceability matrix | Stories, acceptance criteria, test cases                                                                                                                                                                   | Refinement · Tech lead                                                                 |
+| 06  | Build                 | Stories and AC, test cases                                        | Code, tests, PR; tests run **before the PR** and again **in dev after merge**                                                                                                                              | PR review · Senior engineer                                                            |
+| 07  | Deploy                | Build passing in dev                                              | Release plan for SIT, UAT, preprod; rollback plan                                                                                                                                                          | Release approval · Release manager                                                     |
+| 08  | Test                  | Test cases, approved release plan                                 | Per environment: **deploy → test → sign-off** for SIT, then UAT, then preprod if required                                                                                                                  | SIT · QA lead; UAT · Business owner; preprod · Release manager                         |
 
 - Deployments into SIT, UAT and preprod are automated _action steps inside the
   Test stage_, triggered through GitHub Actions only after the previous
@@ -43,6 +45,11 @@ artifact and a named human approves the exact version before work moves on.
 - **TDF paper:** a paper used to present big changes that include architectural
   change or need approval at that level. Produced only when the Initiative flag
   `requiresTdf` is set.
+- **Requirements analysis** (ADR 0010) turns the approved Brief into detailed,
+  testable requirements. UX design and Tech design take its functional and
+  non-functional requirements (which replace the Brief's NFRs for Tech
+  design); Work breakdown takes its functional requirements and traceability
+  matrix. UX design, Tech design and Work breakdown can send work back to it.
 
 ## 3. Design principles
 
@@ -70,10 +77,10 @@ Validation rules: unique step keys; at least one gate; the last unconditional
 step is a gate; every `fromStage` and `reworkTargets` entry names a real stage.
 
 ```yaml
-# config/stages/07-test.yaml
+# config/stages/08-test.yaml
 key: test
 name: Test
-order: 7
+order: 8
 enabled: false
 requiredInputs:
   - { type: test-cases, fromStage: work-breakdown }
@@ -307,7 +314,7 @@ decisions); SSO and roles; audit log and timeline; MS Teams alerts; platform
 dev on AWS, and platform prod defined and tested but not deployed.
 
 **Out:** Jira/Confluence writes, Figma and GitHub adapters, CodingAgent, stages
-02–07, SLA escalation, retry UI, PDF export, a second model provider.
+02–08, SLA escalation, retry UI, PDF export, a second model provider.
 
 **Acceptance:**
 

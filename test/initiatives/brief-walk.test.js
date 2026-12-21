@@ -134,7 +134,10 @@ describe('walking an Initiative through the Brief stage', () => {
     expect(version.number).toBe(2);
     expect(result.move).toEqual({ kind: 'stage_approved' });
     const view = await harness.service.getInitiative(initiativeId, READER);
-    expect(view).toMatchObject({ status: 'awaiting_stage', currentStageKey: 'ux-design' });
+    expect(view).toMatchObject({
+      status: 'awaiting_stage',
+      currentStageKey: 'requirements-analysis',
+    });
     expect(view.stageRuns).toHaveLength(1);
     expect(view.stageRuns[0].state).toBe('approved');
     expect(view.stageRuns[0].packages.map((pkg) => pkg.status)).toEqual([

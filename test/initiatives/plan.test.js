@@ -53,7 +53,7 @@ describe('stageByKey and nextStage', () => {
   });
 
   it('returns the next stage by order', () => {
-    expect(nextStage(stages, 'brief')?.key).toBe('ux-design');
+    expect(nextStage(stages, 'brief')?.key).toBe('requirements-analysis');
   });
 
   it('returns undefined after the last stage', () => {

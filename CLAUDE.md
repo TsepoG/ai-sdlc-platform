@@ -9,9 +9,10 @@ An internal **AI-assisted SDLC platform**. For each Initiative (a feature or
 change request), a stage-specific AI agent drafts the artifacts for that
 stage, and a named human approves the exact version before work moves on.
 
-Seven stages: **Brief → UX design → Tech design → Work breakdown → Build →
-Deploy → Test**. The Test stage runs deploy → test → sign-off for SIT, then
-UAT, then preprod when required. Production deployment is out of scope.
+Eight stages: **Brief → Requirements analysis → UX design → Tech design → Work
+breakdown → Build → Deploy → Test** (Requirements analysis since 21 Dec 2026,
+ADR 0010). The Test stage runs deploy → test → sign-off for SIT, then UAT, then
+preprod when required. Production deployment is out of scope.
 
 Existing tools stay the systems of record: **Jira, Confluence, Figma, GitHub**.
 The platform runs on **AWS**, uses **GitHub Actions** for CI/CD and **MS Teams**
@@ -106,6 +107,9 @@ stop and ask rather than choosing.
   - Sign-in: OIDC through a Cognito user pool for now (ADR 0007), TOTP MFA
     required, server-side sessions; the web app is served by the API under
     `/app/` (ADR 0008). Permissions are `config/permissions.yaml`.
+  - Requirements analysis is its own stage between Brief and UX design
+    (ADR 0010, owner's decision of 21 Dec 2026), configured but disabled until
+    its slice; its approver (product owner) is interim.
   - Separation of duties is a setting, `SEPARATION_OF_DUTIES`
     (`off` | `editors` | `editors-and-submitters`), default `off` for now
     (owner's decision, ADR 0006). The role check always applies, and the
@@ -183,7 +187,7 @@ test/            mirrors src/; database tests use TEST_DATABASE_URL
 migrations/      numbered SQL migrations, applied at startup
 certs/           RDS CA bundle shipped in the image
 config/
-  stages/        01-brief.yaml … 07-test.yaml
+  stages/        01-brief.yaml … 08-test.yaml
   routing.yaml   provider + model per stage
   templates/     versioned prompt templates and rubrics
 infra/           AWS CDK (JavaScript)

@@ -97,7 +97,7 @@ describe('parseRouting', () => {
 
     const routing = parseRouting(text, { BRIEF_MODEL: 'brief-model-test' });
 
-    expect(Object.keys(routing.stages)).toHaveLength(7);
+    expect(Object.keys(routing.stages)).toHaveLength(8);
     expect(routing.stages.brief).toEqual({
       provider: 'anthropic',
       model: 'brief-model-test',

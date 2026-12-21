@@ -144,8 +144,8 @@ jobs:
             exit 1
           fi
           stages="$(curl -fsS --max-time 10 "${url}/stages" | jq '.stages | length')"
-          if [ "${stages}" != "7" ]; then
-            echo "::error::${url}/stages returned ${stages} stages, expected 7"
+          if [ "${stages}" != "8" ]; then
+            echo "::error::${url}/stages returned ${stages} stages, expected 8"
             exit 1
           fi
           # The workflow API is on behind sign-in. A same-origin request (as the browser sends,
@@ -183,4 +183,4 @@ jobs:
             echo "::error::GET ${http_url}/health returned '${redirect}', expected a 301 to ${url}/health"
             exit 1
           fi
-          echo "HTTPS with a valid certificate, HTTP redirects, ready, 7 stages, workflow API behind sign-in and the CSRF check, Cognito sign-in, web app served."
+          echo "HTTPS with a valid certificate, HTTP redirects, ready, 8 stages, workflow API behind sign-in and the CSRF check, Cognito sign-in, web app served."

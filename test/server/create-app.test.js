@@ -79,7 +79,7 @@ describe('createApp', () => {
 
     const response = await app.inject({ method: 'GET', url: '/stages' });
 
-    expect(response.json().stages).toHaveLength(7);
+    expect(response.json().stages).toHaveLength(8);
   });
 
   it('refuses to start on an invalid stages directory', async () => {
