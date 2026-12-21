@@ -1,6 +1,6 @@
 key: deploy
 name: Deploy
-order: 6
+order: 7
 enabled: false
 requiredInputs:
   - { type: dev-test-results, fromStage: build }

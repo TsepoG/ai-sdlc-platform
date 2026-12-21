@@ -19,7 +19,9 @@ and 01 are detailed. One branch and one PR per phase (or smaller).
 
 ## Stage slices (from 15 Feb 2027)
 
-01 Brief (full) → 02 UX design → 03 Tech design + TDF → 04 Work breakdown →
-05 Build → 06 Deploy → 07 Test → hardening. Each slice: detailed stage design →
+01 Brief (full) → 02 Requirements analysis → 03 UX design → 04 Tech design + TDF →
+05 Work breakdown → 06 Build → 07 Deploy → 08 Test → hardening, with all eight
+stages live around mid-August 2027. Requirements analysis became its own stage
+on 21 Dec 2026 (ADR 0010). Each slice: detailed stage design →
 agent, template and integrations → real use by the pilot team → refine. See
 `docs/design/core-design.md`.

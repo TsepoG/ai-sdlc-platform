@@ -1,13 +1,15 @@
 key: work-breakdown
 name: Work breakdown
-order: 4
+order: 5
 enabled: false
 requiredInputs:
   - { type: e2e-tech-design, fromStage: tech-design }
   - { type: validated-epic, fromStage: ux-design }
+  - { type: functional-requirements, fromStage: requirements-analysis }
+  - { type: traceability-matrix, fromStage: requirements-analysis }
 outputs: [stories, acceptance-criteria, test-cases]
 agent: work-breakdown-agent
 steps:
   - { key: draft-stories, type: work, agentDrafts: true, assigneeRole: contributor }
   - { key: refinement, type: gate, approverRole: tech-lead, slaHours: 48 }
-reworkTargets: [tech-design]
+reworkTargets: [requirements-analysis, tech-design]

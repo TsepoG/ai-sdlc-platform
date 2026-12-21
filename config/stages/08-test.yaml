@@ -1,7 +1,7 @@
 # Per environment: deploy -> test -> sign-off for SIT, then UAT, then preprod when required.
 key: test
 name: Test
-order: 7
+order: 8
 enabled: false
 requiredInputs:
   - { type: test-cases, fromStage: work-breakdown }

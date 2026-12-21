@@ -170,7 +170,7 @@ describe('editing an approved Brief artifact', () => {
     expect(await summary()).toEqual({
       runs: ['brief#1:approved', 'brief#2:approved'],
       status: 'awaiting_stage',
-      stage: 'ux-design',
+      stage: 'requirements-analysis',
     });
     expect(await verifyAuditChain(harness.db.pool)).toMatchObject({ ok: true });
   });

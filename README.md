@@ -2,7 +2,7 @@
 
 An internal **AI-assisted SDLC platform**. For each Initiative (a feature or change request), a stage-specific AI agent drafts the artifacts for that stage, and a named human approves the exact version before work moves on.
 
-Seven stages: **Brief → UX design → Tech design → Work breakdown → Build → Deploy → Test**. Jira, Confluence, Figma and GitHub stay the systems of record. The platform runs on AWS and the AI layer is vendor-neutral.
+Eight stages: **Brief → Requirements analysis → UX design → Tech design → Work breakdown → Build → Deploy → Test**. Jira, Confluence, Figma and GitHub stay the systems of record. The platform runs on AWS and the AI layer is vendor-neutral.
 
 **Status:** Phase 04 (sign-in and web app) is in review: Cognito sign-in with TOTP MFA, roles from groups, the permission matrix, and the web app for the Brief loop, switched on for platform dev. Phase 03 (AI layer and Brief agent) is done and running on platform dev. Starting a Brief stage now queues the Brief agent, which drafts the four Brief documents; external models stay off in deployed environments, so dev drafts with the offline stub. On top of the foundation (Phase 00) and the core rules (Phase 01: stages as configuration, `nextMove`, hashing, decision rights, AI contracts), an Initiative can now be created and walked through the Brief stage against PostgreSQL: immutable versions, hash-bound decisions, an insert-only hash-chained audit trail, an outbox job worker, and an S3 (or local) content store. On platform dev the workflow API and web app run behind Cognito sign-in. See [docs/phases/ROADMAP.md](docs/phases/ROADMAP.md).
 
@@ -92,7 +92,7 @@ npm run verify
 
 ## Stage configuration
 
-Each stage is one YAML file in `config/stages/`, named `NN-<key>.yaml` (`01-brief.yaml` … `07-test.yaml`). A file sets the stage's `key`, `name`, `order`, `enabled`, `requiredInputs`, `outputs`, `agent`, ordered `steps` and `reworkTargets`. Only `brief` is enabled in the MVP. The engine in `src/workflow` never branches on a stage key, so changing a stage means editing its file (and later its templates and agent), not the engine. Why YAML in the repo: [ADR 0003](docs/decisions/0003-stage-config-as-yaml.md).
+Each stage is one YAML file in `config/stages/`, named `NN-<key>.yaml` (`01-brief.yaml` … `08-test.yaml`). A file sets the stage's `key`, `name`, `order`, `enabled`, `requiredInputs`, `outputs`, `agent`, ordered `steps` and `reworkTargets`. Only `brief` is enabled in the MVP. The engine in `src/workflow` never branches on a stage key, so changing a stage means editing its file (and later its templates and agent), not the engine. Why YAML in the repo: [ADR 0003](docs/decisions/0003-stage-config-as-yaml.md).
 
 Steps are one of three types, and unknown keys are rejected:
 
@@ -302,7 +302,7 @@ web/
   src/       the web app (React); built to web/dist and served under /app/
   test/      its tests (jsdom)
 config/
-  stages/    01-brief.yaml … 07-test.yaml
+  stages/    01-brief.yaml … 08-test.yaml
   permissions.yaml  who may do what in the workflow
   routing.yaml  provider, model and prompt template per stage
   context.yaml  organisation region and regulations, passed to the agents as data
@@ -421,7 +421,7 @@ These steps are done once by the owner. Claude Code cannot do them.
 
 ### Current status: platform dev is running
 
-`PLATFORM_DEPLOY_ENABLED` is `true`, so every merge to `main` deploys `platform-dev` after CI passes. Its smoke test runs over HTTPS (curl verifies the certificate) and checks `/health`, `/ready` (the database over TLS), `/stages` (seven stages), that a same-origin workflow call without a session returns 401 and one with no `Origin` returns 403 (the CSRF check), that `/auth/login` redirects to Cognito with this host's callback, that `/app/` serves the web app, and that plain HTTP answers with a 301 to the same path over HTTPS. From Phase 04 the dev task runs with `AUTH_MODE=oidc` and `WORKFLOW_API_ENABLED=true`, its issuer, client ID and sign-out URL from the identity stack, the client secret from `ai-sdlc-platform/<env>/oidc-client-secret`, `PUBLIC_BASE_URL=https://dev.<domainName>`, `TRUST_PROXY_HOPS=1` (the ALB), and from Phase 05 `DATA_CLASS=synthetic` with `ALLOW_EXTERNAL_MODEL=true`, so dev drafts with Claude once the key is in the secret (the stub until then). Dev was brought back with Phase 02 on 5 Dec 2026, now with the RDS database and S3 bucket, and Phase 03 was deployed on 11 Dec 2026 with the secrets stack; the service URL is now fixed at `https://dev.<domainName>`.
+`PLATFORM_DEPLOY_ENABLED` is `true`, so every merge to `main` deploys `platform-dev` after CI passes. Its smoke test runs over HTTPS (curl verifies the certificate) and checks `/health`, `/ready` (the database over TLS), `/stages` (eight stages), that a same-origin workflow call without a session returns 401 and one with no `Origin` returns 403 (the CSRF check), that `/auth/login` redirects to Cognito with this host's callback, that `/app/` serves the web app, and that plain HTTP answers with a 301 to the same path over HTTPS. From Phase 04 the dev task runs with `AUTH_MODE=oidc` and `WORKFLOW_API_ENABLED=true`, its issuer, client ID and sign-out URL from the identity stack, the client secret from `ai-sdlc-platform/<env>/oidc-client-secret`, `PUBLIC_BASE_URL=https://dev.<domainName>`, `TRUST_PROXY_HOPS=1` (the ALB), and from Phase 05 `DATA_CLASS=synthetic` with `ALLOW_EXTERNAL_MODEL=true`, so dev drafts with Claude once the key is in the secret (the stub until then). Dev was brought back with Phase 02 on 5 Dec 2026, now with the RDS database and S3 bucket, and Phase 03 was deployed on 11 Dec 2026 with the secrets stack; the service URL is now fixed at `https://dev.<domainName>`.
 
 ### Running the trial on dev
 
@@ -439,7 +439,7 @@ To pause dev again to save cost: set `PLATFORM_DEPLOY_ENABLED` to `false`, then 
 
 ## CI
 
-`ci.yml` runs on pull requests and on pushes to `main`: format check, lint, typecheck, unit tests with the 90% coverage threshold (together the same as `npm run verify`), `npm run audit`, `cdk synth`, then the SonarQube scan. The verify job runs the database tests against a PostgreSQL 17 service container. A second job builds the Docker image, runs it against the same kind of database and checks `/health`, `/ready`, that `/stages` lists the seven stages, and that the workflow routes are not registered. Add the repository secret `SONAR_TOKEN` and the repository variables `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` to enable the scan (SonarQube Cloud needs no host URL); until all three are set, CI prints a notice and skips it. For self-hosted SonarQube Server, also pass a `SONAR_HOST_URL` secret to the scan step and drop the organization argument.
+`ci.yml` runs on pull requests and on pushes to `main`: format check, lint, typecheck, unit tests with the 90% coverage threshold (together the same as `npm run verify`), `npm run audit`, `cdk synth`, then the SonarQube scan. The verify job runs the database tests against a PostgreSQL 17 service container. A second job builds the Docker image, runs it against the same kind of database and checks `/health`, `/ready`, that `/stages` lists the eight stages, and that the workflow routes are not registered. Add the repository secret `SONAR_TOKEN` and the repository variables `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` to enable the scan (SonarQube Cloud needs no host URL); until all three are set, CI prints a notice and skips it. For self-hosted SonarQube Server, also pass a `SONAR_HOST_URL` secret to the scan step and drop the organization argument.
 
 ## Placeholders to fill in
 

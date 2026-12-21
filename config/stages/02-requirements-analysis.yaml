@@ -1,0 +1,29 @@
+# Requirements analysis: detailed, testable requirements drafted from the approved Brief
+# (ADR 0010). Disabled until its slice; no agent, Jira or Confluence work yet.
+key: requirements-analysis
+name: Requirements analysis
+order: 2
+enabled: false
+requiredInputs:
+  - { type: feature-hypothesis, fromStage: brief }
+  - { type: user-journeys, fromStage: brief }
+  - { type: nfrs, fromStage: brief }
+  - { type: epics, fromStage: brief }
+outputs:
+  [
+    scope-and-assumptions,
+    stakeholders-and-roles,
+    business-rules,
+    functional-requirements,
+    non-functional-requirements,
+    data-requirements,
+    integrations-and-dependencies,
+    traceability-matrix,
+    decisions-log,
+  ]
+agent: requirements-analysis-agent
+steps:
+  - { key: draft, type: work, agentDrafts: true, assigneeRole: contributor }
+  # Interim approver: the product owner until the approving role is decided at the slice.
+  - { key: requirements-approval, type: gate, approverRole: product-owner, slaHours: 48 }
+reworkTargets: [brief]
