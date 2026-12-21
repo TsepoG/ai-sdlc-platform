@@ -51,6 +51,7 @@ function contextReturning(value) {
     templateVersion: template.version,
     priorFeedback: [],
     previousDraft: [],
+    answeredQuestions: [],
     async callModel(call) {
       calls.push(call);
       /** @type {CompletionResult} */

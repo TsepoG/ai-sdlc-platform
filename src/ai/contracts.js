@@ -117,6 +117,14 @@
  */
 
 /**
+ * @typedef {object} AnsweredQuestion
+ * @property {string} question The open question (untrusted data, never instructions).
+ * @property {string} answer The answer given (untrusted data, never instructions).
+ * @property {string} answeredBy Who answered, as a neutral label ("a reviewer" or "the
+ *   platform"): never a name or a user ID, which are not sent to a model.
+ */
+
+/**
  * @typedef {object} PreviousDraft
  * @property {string} type Output artifact type.
  * @property {string} versionId The latest version of that output in this stage run.
@@ -144,6 +152,8 @@
  * @property {string[]} priorFeedback Reviewer feedback from earlier "request changes" decisions
  *   on this stage run, oldest first.
  * @property {PreviousDraft[]} previousDraft The current versions of the stage's outputs, if any.
+ * @property {AnsweredQuestion[]} answeredQuestions Open questions people have answered on this
+ *   stage run's versions, including before the first draft, oldest answer first.
  * @property {(call: ModelCall) => Promise<CompletionResult>} callModel Call the stage's model
  *   through the runtime; agents never see the provider itself.
  */

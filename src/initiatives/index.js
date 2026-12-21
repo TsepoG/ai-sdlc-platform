@@ -21,6 +21,7 @@ import { addComment, addOpenQuestion, answerQuestion } from './questions.js';
 import { getTimelinePage, listAgentRuns, verifyTimeline } from './timeline.js';
 import { rateDraft, trialSummary } from './trial.js';
 import { getVersion, saveVersion } from './versions.js';
+export { ANSWERED_BY } from './agent-runs.js';
 
 /** @typedef {import('./context.js').Actor} Actor */
 /** @typedef {import('./context.js').Principal} Principal */
