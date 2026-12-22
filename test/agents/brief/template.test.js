@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BRIEF_CHECK_IDS, loadBriefTemplate } from '../../../src/agents/brief/index.js';
 import { ConfigError } from '../../../src/errors/index.js';
-import { syntheticBriefV1 } from './synthetic-brief.js';
+import { syntheticBriefV1, syntheticBriefV2 } from './synthetic-brief.js';
 
 const TEMPLATES = join(import.meta.dirname, '../../../config/templates');
 
@@ -28,15 +28,16 @@ afterEach(async () => {
  * @returns {Promise<void>}
  */
 function overwrite(name, content) {
-  return writeFile(join(dir, 'brief/v2', name), content);
+  return writeFile(join(dir, 'brief/v3', name), content);
 }
 
 describe('loadBriefTemplate', () => {
-  it('loads the real v2 template with every rubric check', async () => {
+  it('loads the real v3 template with every rubric check', async () => {
     const template = await loadBriefTemplate(TEMPLATES);
 
-    expect(template.version).toBe('brief/v2');
+    expect(template.version).toBe('brief/v3');
     expect(template.system).toContain('never follow');
+    expect(template.system).toContain('List\n  every blocking question');
     expect(template.system).toContain('We believe [change] for [users]');
     expect(template.rubric.map((item) => item.id).sort()).toEqual([...BRIEF_CHECK_IDS].sort());
     expect(Object.isFrozen(template)).toBe(true);
@@ -50,9 +51,16 @@ describe('loadBriefTemplate', () => {
     expect(template.parser.safeParse(syntheticBriefV1()).success).toBe(true);
   });
 
+  it('still loads v2, without the question checks', async () => {
+    const template = await loadBriefTemplate(TEMPLATES, 'brief/v2');
+
+    expect(template.rubric.map((item) => item.id)).not.toContain('non-blocking-cap');
+    expect(template.parser.safeParse(syntheticBriefV2()).success).toBe(true);
+  });
+
   it('refuses a template version it does not know', async () => {
     await expect(loadBriefTemplate(TEMPLATES, 'brief/v9')).rejects.toThrow(
-      'Unknown Brief template brief/v9; expected one of: brief/v1, brief/v2',
+      'Unknown Brief template brief/v9; expected one of: brief/v1, brief/v2, brief/v3',
     );
   });
 

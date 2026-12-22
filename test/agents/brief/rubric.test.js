@@ -53,6 +53,38 @@ describe('checkBrief', () => {
     );
   });
 
+  it('caps non-blocking questions at five, and never blocking ones', () => {
+    const ask = (/** @type {number} */ count, /** @type {boolean} */ blocking) =>
+      Array.from({ length: count }, (_, i) => ({ text: `${blocking} ${i}?`, blocking }));
+    const brief = syntheticBrief();
+    brief.readiness = { ...brief.readiness, ready: false, blockingCount: 9 };
+
+    brief.openQuestions = [...ask(9, true), ...ask(5, false)];
+    expect(failures(brief)).toEqual({});
+    brief.openQuestions = [...ask(9, true), ...ask(6, false)];
+    expect(failures(brief)).toEqual({ 'non-blocking-cap': '6 non-blocking questions' });
+  });
+
+  it('flags a question in both lists', () => {
+    const brief = syntheticBrief();
+    brief.forRequirementsAnalysis = ['which stores  PILOT first?'];
+
+    expect(failures(brief)).toEqual({ 'questions-separate': '1 in both lists' });
+  });
+
+  it.each([
+    ['ready although a question blocks', true, 1],
+    ['not ready although none blocks', false, 0],
+    ['counting fewer than are listed', true, 0],
+  ])('flags a readiness that is %s', (_name, ready, blockingCount) => {
+    const brief = syntheticBrief();
+    brief.openQuestions =
+      ready && blockingCount === 0 ? [{ text: 'Who is it for?', blocking: true }] : [];
+    brief.readiness = { ...brief.readiness, ready, blockingCount };
+
+    expect(failures(brief)).toHaveProperty('readiness-matches');
+  });
+
   it('names empty sections, never their content', () => {
     const brief = syntheticBrief();
     brief.featureHypothesis.problem = '  ';

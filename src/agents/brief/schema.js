@@ -70,7 +70,7 @@ export const briefOutputSchemaV1 = z.strictObject({
  * What the v2 Brief agent returns: v1 plus a testable hypothesis statement, and business rules
  * kept apart from the NFRs.
  */
-export const briefOutputSchema = z.strictObject({
+export const briefOutputSchemaV2 = z.strictObject({
   featureHypothesis: z.strictObject({
     statement: z
       .string()
@@ -91,14 +91,46 @@ export const briefOutputSchema = z.strictObject({
   openQuestions: briefOutputSchemaV1.shape.openQuestions,
 });
 
+/**
+ * What the v3 Brief agent returns: v2, with questions kept to what the Brief itself needs, a list
+ * of detail left for requirements analysis, and whether the Brief is ready.
+ */
+export const briefOutputSchemaV3 = z.strictObject({
+  ...briefOutputSchemaV2.shape,
+  openQuestions: z
+    .array(
+      z.strictObject({
+        text: z.string(),
+        blocking: z
+          .boolean()
+          .describe('True only if the Brief cannot be approved until it is answered.'),
+      }),
+    )
+    .describe(
+      'Only questions whose answer would change the problem, scope, users, success measures or a key business rule. Every blocking question, then at most 5 others, most important first.',
+    ),
+  forRequirementsAnalysis: z
+    .array(z.string())
+    .describe(
+      'More detailed questions, one per item, most important first. They need no answer before the Brief is approved.',
+    ),
+  readiness: z.strictObject({
+    ready: z.boolean().describe('True only when no open question is blocking.'),
+    blockingCount: z.number().describe('How many open questions are blocking.'),
+    summary: z.string().describe('One sentence on why the Brief is or is not ready.'),
+  }),
+});
+
 /** @typedef {z.infer<typeof briefOutputSchemaV1>} BriefOutputV1 */
-/** @typedef {z.infer<typeof briefOutputSchema>} BriefOutputV2 */
-/** @typedef {BriefOutputV1 | BriefOutputV2} BriefOutput A Brief of either template version. */
+/** @typedef {z.infer<typeof briefOutputSchemaV2>} BriefOutputV2 */
+/** @typedef {z.infer<typeof briefOutputSchemaV3>} BriefOutputV3 */
+/** @typedef {BriefOutputV1 | BriefOutputV2 | BriefOutputV3} BriefOutput A Brief of any template version. */
 
 /** The output schema of each Brief template version. */
 export const BRIEF_OUTPUT_SCHEMAS = Object.freeze({
   'brief/v1': briefOutputSchemaV1,
-  'brief/v2': briefOutputSchema,
+  'brief/v2': briefOutputSchemaV2,
+  'brief/v3': briefOutputSchemaV3,
 });
 
 /** @typedef {keyof typeof BRIEF_OUTPUT_SCHEMAS} BriefTemplateVersion */
@@ -106,10 +138,10 @@ export const BRIEF_OUTPUT_SCHEMAS = Object.freeze({
 /**
  * The JSON Schema sent to the model, derived from the Zod schema. The template's
  * `output.schema.json` must equal it (tested), so the file a reviewer reads is what is sent.
- * @param {BriefTemplateVersion} [version] Template version (default v2).
+ * @param {BriefTemplateVersion} [version] Template version (default v3).
  * @returns {Record<string, unknown>} JSON Schema without the `$schema` key.
  */
-export function briefJsonSchema(version = 'brief/v2') {
+export function briefJsonSchema(version = 'brief/v3') {
   const schema = /** @type {Record<string, unknown>} */ (
     z.toJSONSchema(BRIEF_OUTPUT_SCHEMAS[version])
   );

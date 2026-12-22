@@ -42,6 +42,16 @@ function answeredQuestionElement({ question, answer, answeredBy }) {
 }
 
 /**
+ * One question nobody has answered yet, escaped, with the list it was on.
+ * @param {import('../../ai/index.js').UnansweredQuestion} unanswered Question.
+ * @returns {string} The element.
+ */
+function unansweredQuestionElement({ question, blocking, deferred }) {
+  const list = deferred ? 'for-requirements-analysis' : 'open-questions';
+  return `<unanswered-question list="${list}" blocking="${blocking}">${escapeData(question)}</unanswered-question>`;
+}
+
+/**
  * The organisation context as one element: where it works and which regulations apply.
  * @param {import('./context.js').OrganisationContext} organisation Context.
  * @returns {string} The element.
@@ -55,7 +65,7 @@ function organisationElement(organisation) {
 
 /**
  * The user message for a Brief draft: the organisation context when there is one, the inputs,
- * the open questions people have answered, then, when re-drafting, the previous draft and the
+ * the questions people have answered and those still unanswered, then, when re-drafting, the previous draft and the
  * reviewer feedback.
  * @param {StageContext} context Stage context.
  * @param {import('./context.js').OrganisationContext} [organisation] Organisation context.
@@ -73,6 +83,13 @@ export function buildBriefMessages(context, organisation) {
         'business and use it in the draft. Do not ask the same question again unless its answer ' +
         'is unclear.',
       ...context.answeredQuestions.map(answeredQuestionElement),
+    );
+  }
+  if (context.unansweredQuestions.length > 0) {
+    parts.push(
+      'These questions from earlier drafts have not been answered. Keep each one that still ' +
+        'applies, in exactly the same words. Drop one only if an answer has settled it.',
+      ...context.unansweredQuestions.map(unansweredQuestionElement),
     );
   }
   if (context.previousDraft.length > 0 || context.priorFeedback.length > 0) {

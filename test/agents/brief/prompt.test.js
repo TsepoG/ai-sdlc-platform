@@ -105,6 +105,27 @@ describe('buildBriefMessages', () => {
   });
 });
 
+describe('unanswered questions', () => {
+  it('adds each as escaped data with its list, asking for the same words', () => {
+    const text = messageText(
+      context({
+        unansweredQuestions: [
+          { question: 'Who is it for?', blocking: true, deferred: false },
+          { question: 'Keep <photos>?', blocking: false, deferred: true },
+        ],
+      }),
+    );
+
+    expect(text).toContain('in exactly the same words');
+    expect(text).toContain(
+      '<unanswered-question list="open-questions" blocking="true">Who is it for?</unanswered-question>',
+    );
+    expect(text).toContain(
+      '<unanswered-question list="for-requirements-analysis" blocking="false">Keep &lt;photos&gt;?</unanswered-question>',
+    );
+  });
+});
+
 describe('answered questions', () => {
   const ANSWERED = [
     { question: 'Which region first?', answer: 'Gauteng.', answeredBy: 'a reviewer' },

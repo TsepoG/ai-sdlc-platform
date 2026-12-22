@@ -31,6 +31,7 @@ const OWNER = {
 async function draftedAndSubmitted(page, what) {
   const path = await createRequest(page, uniqueTitle(what));
   await waitForDraft(page);
+  await expect(page.getByText('Ready for approval: no blocking questions are open.')).toBeVisible();
   await editHypothesis(page, 'Edited by the product owner.');
   await page.goto(path);
   await submitForReview(page);
@@ -153,7 +154,7 @@ test('6. each agent run shows provider, model, template version and cost', async
   const runs = page.getByRole('region', { name: 'Agent runs' });
   const row = runs.getByRole('row').nth(1);
   await expect(row).toContainText('succeeded');
-  for (const fact of ['stub', 'stub-model', 'brief/v2', 'US$ 0.0000']) {
+  for (const fact of ['stub', 'stub-model', 'brief/v3', 'US$ 0.0000']) {
     await expect(row).toContainText(fact);
   }
 });

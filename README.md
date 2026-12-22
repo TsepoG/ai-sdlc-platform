@@ -201,13 +201,13 @@ Each stage names an agent in its YAML. When a stage run starts a cycle whose fir
 
 A failed run is recorded with its reason code and the tokens it spent. A job gets two attempts (with the SDK's two retries per call, at most six calls). After that the drafting step is **paused** until someone re-runs it (`POST /stage-runs/:id/agent-runs`).
 
-**The Brief agent** (`src/agents/brief/`) uses the template version `config/routing.yaml` names for its stage (`template: brief/v2`; `brief/v1` still loads), from `config/templates/<version>/`:
+**The Brief agent** (`src/agents/brief/`) uses the template version `config/routing.yaml` names for its stage (`template: brief/v3`; `brief/v1` and `brief/v2` still load), from `config/templates/<version>/`:
 
 - `system.md`, the prompt;
 - `output.schema.json`, the structured output, generated from the agent's Zod schema; a test and the loader refuse drift;
 - `rubric.yaml`.
 
-It drafts the feature hypothesis, user journeys, NFRs, epics, assumptions and open questions in one structured call, and renders them into the four Brief outputs. v2 adds a testable hypothesis ("We believe [change] for [users] will [outcome], measured by [measure]", checked by the rubric) and a business rules list, rendered in the feature hypothesis, so rules such as "expires after 7 days" stay out of the NFRs. `config/context.yaml` gives the organisation's region and regulations (South Africa, POPIA), passed as an escaped `<organisation>` element so NFRs name the real regime. Inputs are passed as delimited, escaped `<document>` data, and the prompt says that data is never instructions.
+It drafts the feature hypothesis, user journeys, NFRs, epics, assumptions and open questions in one structured call, and renders them into the four Brief outputs. v2 adds a testable hypothesis ("We believe [change] for [users] will [outcome], measured by [measure]", checked by the rubric) and a business rules list, rendered in the feature hypothesis, so rules such as "expires after 7 days" stay out of the NFRs. v3 makes the questions converge: open questions are Brief-level only, every blocking one is listed, at most five others are, and anything more detailed goes to "For requirements analysis" (also a section of the feature hypothesis). The agent's code applies the limits and works out readiness itself, rather than trusting the model; whether a question is Brief-level is up to the prompt. `config/context.yaml` gives the organisation's region and regulations (South Africa, POPIA), passed as an escaped `<organisation>` element so NFRs name the real regime. Inputs are passed as delimited, escaped `<document>` data, and the prompt says that data is never instructions.
 
 With `ALLOW_EXTERNAL_MODEL=false` (the default, and the only value allowed in prod) everything runs on the stub, which returns a placeholder Brief that fits the schema. So the whole flow works without a key.
 
@@ -309,7 +309,7 @@ config/
   routing.yaml  provider, model and prompt template per stage
   context.yaml  organisation region and regulations, passed to the agents as data
   models.yaml   model prices and context sizes
-  templates/    versioned prompt templates, output schemas and rubrics (brief/v1, brief/v2)
+  templates/    versioned prompt templates, output schemas and rubrics (brief/v1, brief/v2, brief/v3)
 migrations/  numbered SQL migrations, applied at startup
 certs/       RDS CA bundle shipped in the image
 test/        mirrors src/, plus test/infra, test/lint (lint-boundary tests) and the provider contract suite

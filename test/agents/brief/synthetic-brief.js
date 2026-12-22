@@ -1,13 +1,25 @@
 // @ts-check
 // A synthetic, schema-valid Brief. No real company data.
 
-/** @import { BriefOutputV1, BriefOutputV2 } from '../../../src/agents/brief/schema.js' */
+/** @import { BriefOutputV1, BriefOutputV2, BriefOutputV3 } from '../../../src/agents/brief/schema.js' */
 
 /**
- * A complete v2 Brief that passes every rubric check.
- * @returns {BriefOutputV2} The Brief.
+ * A complete v3 Brief that passes every rubric check.
+ * @returns {BriefOutputV3} The Brief.
  */
 export function syntheticBrief() {
+  return {
+    ...syntheticBriefV2(),
+    forRequirementsAnalysis: ['How long does the reminder stay on screen?'],
+    readiness: { ready: true, blockingCount: 0, summary: 'The problem and scope are clear.' },
+  };
+}
+
+/**
+ * A complete v2 Brief: no list for requirements analysis and no readiness.
+ * @returns {BriefOutputV2} The Brief.
+ */
+export function syntheticBriefV2() {
   const v1 = syntheticBriefV1();
   return {
     ...v1,
