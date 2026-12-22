@@ -1,5 +1,6 @@
 // @ts-check
 export { createProviderRegistry, parseRouting } from './routing.js';
+export { questionKey } from './question-key.js';
 export { findModel, parseModels } from './models.js';
 export {
   createStubProvider,

@@ -73,6 +73,9 @@ function featureHypothesis(brief) {
       ? [`## Business rules\n\n${businessRules(brief.businessRules)}`]
       : []),
     `## Assumptions\n\n${bullets(brief.assumptions)}`,
+    ...('forRequirementsAnalysis' in brief
+      ? [`## For requirements analysis\n\n${bullets(brief.forRequirementsAnalysis)}`]
+      : []),
   ]);
 }
 

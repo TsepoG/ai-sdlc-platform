@@ -101,7 +101,7 @@ describe('parseRouting', () => {
     expect(routing.stages.brief).toEqual({
       provider: 'anthropic',
       model: 'brief-model-test',
-      template: 'brief/v2',
+      template: 'brief/v3',
     });
     const others = Object.entries(routing.stages).filter(([key]) => key !== 'brief');
     for (const route of [routing.default, routing.fallback, ...others.map(([, r]) => r)]) {

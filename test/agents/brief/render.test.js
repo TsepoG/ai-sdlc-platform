@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { renderBrief } from '../../../src/agents/brief/index.js';
-import { syntheticBrief, syntheticBriefV1 } from './synthetic-brief.js';
+import { syntheticBrief, syntheticBriefV1, syntheticBriefV2 } from './synthetic-brief.js';
 
 /**
  * Rendered content by output type.
@@ -27,7 +27,7 @@ describe('renderBrief', () => {
   });
 
   it('renders a v2 Brief with its hypothesis statement and business rules', () => {
-    const brief = syntheticBrief();
+    const brief = syntheticBriefV2();
     brief.businessRules.push({ rule: 'Staff cannot redeem for shoppers', source: 'assumed' });
     brief.businessRules.push({ rule: ' ', source: 'stated' });
 
@@ -47,6 +47,22 @@ describe('renderBrief', () => {
     empty.featureHypothesis.statement = '';
     expect(rendered(empty)['feature-hypothesis']).toContain('## Hypothesis\n\n_Not given._');
     expect(rendered(empty)['feature-hypothesis']).toContain('## Business rules\n\n_None._');
+  });
+
+  it('ends a v3 feature hypothesis with the list for requirements analysis, not readiness', () => {
+    const brief = syntheticBrief();
+    const text = rendered(brief)['feature-hypothesis'];
+
+    expect(text).toMatch(/^# Feature hypothesis\n/);
+    expect(
+      text.endsWith(
+        '## For requirements analysis\n\n- How long does the reminder stay on screen?\n',
+      ),
+    ).toBe(true);
+    expect(text).not.toMatch(/ready|The problem and scope are clear/i);
+    expect(rendered({ ...brief, forRequirementsAnalysis: [] })['feature-hypothesis']).toContain(
+      '## For requirements analysis\n\n_None._',
+    );
   });
 
   it('renders a v1 Brief exactly as before', () => {

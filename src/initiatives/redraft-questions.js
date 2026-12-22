@@ -2,6 +2,7 @@
 // What happens to a stage run's questions when its agent drafts again: repeats are kept rather
 // than asked twice, detail is deferred to the next stage, and questions the new draft dropped are
 // superseded. An agent never closes a blocking question or one a person raised.
+import { questionKey } from '../ai/index.js';
 import { audit } from './context.js';
 import { insertOpenQuestion } from './questions.js';
 
@@ -27,15 +28,6 @@ import { insertOpenQuestion } from './questions.js';
  */
 
 /**
- * The text two questions are compared by: case and spacing are ignored.
- * @param {string} text Question.
- * @returns {string} Comparison key.
- */
-function keyOf(text) {
-  return text.replaceAll(/\s+/g, ' ').trim().toLowerCase();
-}
-
-/**
  * The drafted questions once each. When a draft asks the same thing twice, the stronger form
  * wins: blocking, then open, then deferred.
  * @param {ReadonlyArray<DraftQuestion>} drafted Drafted questions, most important first.
@@ -52,7 +44,7 @@ function uniqueQuestions(drafted) {
   /** @type {Map<string, DraftQuestion & { position: number }>} */
   const unique = new Map();
   for (const [index, question] of drafted.entries()) {
-    const key = keyOf(question.text);
+    const key = questionKey(question.text);
     const seen = unique.get(key);
     if (seen === undefined || strength(question) > strength(seen)) {
       unique.set(key, { ...question, position: index + 1 });
@@ -97,7 +89,7 @@ export function planQuestions(existing, drafted, replaces) {
   /** @type {Set<string>} */
   const settled = new Set();
   for (const question of existing) {
-    const key = keyOf(question.text);
+    const key = questionKey(question.text);
     const again = wanted.get(key);
     if (again === undefined) {
       if (replaces && question.byAgent && !question.blocking && question.status !== 'answered') {

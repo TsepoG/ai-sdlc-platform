@@ -26,7 +26,7 @@ import {
   withRoles,
 } from '../../initiatives/harness.js';
 import { createFakeClient } from '../../ai-adapters/anthropic/fake-client.js';
-import { syntheticBrief } from './synthetic-brief.js';
+import { syntheticBrief, syntheticBriefV2 } from './synthetic-brief.js';
 
 /** @import { CompletionResult, ModelCall, StageContext } from '../../../src/ai/index.js' */
 
@@ -77,7 +77,7 @@ describe('createBriefAgent', () => {
     const stage = await readFile(join(CONFIG, 'stages/01-brief.yaml'), 'utf8');
 
     expect(stage).toContain(`agent: ${agent.key}`);
-    expect(agent).toMatchObject({ key: BRIEF_AGENT_KEY, templateVersion: 'brief/v2' });
+    expect(agent).toMatchObject({ key: BRIEF_AGENT_KEY, templateVersion: 'brief/v3' });
     expect(agent.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
@@ -111,8 +111,23 @@ describe('createBriefAgent', () => {
       'nfrs',
       'epics',
     ]);
-    expect(draft.openQuestions).toEqual([{ text: 'Which stores pilot first?', blocking: true }]);
+    expect(draft.openQuestions).toEqual([
+      { text: 'Which stores pilot first?', blocking: true },
+      { text: 'How long does the reminder stay on screen?', blocking: false, deferred: true },
+    ]);
+    expect(draft.replacesQuestions).toBe(true);
     expect(draft.usage).toEqual({ inputTokens: 10, outputTokens: 5, costUsd: 0.001 });
+  });
+
+  it('leaves the questions of an older template alone', async () => {
+    const older = createBriefAgent(await loadBriefTemplate(join(CONFIG, 'templates'), 'brief/v2'));
+    const openQuestions = Array.from({ length: 7 }, (_, i) => ({ text: `Q${i}`, blocking: false }));
+    const { context } = contextReturning({ ...syntheticBriefV2(), openQuestions });
+
+    const draft = await older.draft(context);
+
+    expect(draft.openQuestions).toEqual(openQuestions);
+    expect(draft.replacesQuestions).toBe(false);
   });
 
   it.each([
@@ -248,8 +263,8 @@ describe('the Brief agent end to end, with external models switched off', () => 
       [stageRunId],
     );
     expect(rows).toEqual([
-      { template_version: 'brief/v2', provider: 'stub', status: 'succeeded' },
-      { template_version: 'brief/v2', provider: 'stub', status: 'succeeded' },
+      { template_version: 'brief/v3', provider: 'stub', status: 'succeeded' },
+      { template_version: 'brief/v3', provider: 'stub', status: 'succeeded' },
     ]);
   });
 });

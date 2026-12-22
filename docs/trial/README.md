@@ -50,7 +50,10 @@ For each of the five requests:
    later; each change is recorded.
 4. **Edit, submit and decide** as you would for real: answer the open
    questions, edit the documents (each save is a new version), submit the
-   package, and request changes or approve.
+   package, and request changes or approve. Approve when the
+   readiness line next to **Submit for review** says "Ready for approval" and you
+   agree with the documents. You don't need to answer every question: leftover questions,
+   and the "For requirements analysis" list, go to Requirements analysis.
 5. Note anything surprising in the rating comment.
 
 ## 3. Read the results

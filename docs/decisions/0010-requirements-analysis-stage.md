@@ -58,6 +58,10 @@ the people who approve the epics are not always the ones who can judge detailed 
 
 These are decided in principle and are built at the slice, not now:
 
+- **Questions from the Brief:** the questions the Brief deferred ("For requirements analysis" on
+  the Initiative page, status `deferred`) are input to this stage, along with any non-blocking
+  ones left unanswered when the Brief was approved. The deferred list is also a section of the
+  approved feature hypothesis.
 - **Jira:** the agent drafts the requirements as Jira issues under the Brief's epics. Writes
   happen only from the approved version, through the outbox, like every other downstream write.
 - **Confluence:** the requirements are documented in **one Confluence space** as a structured

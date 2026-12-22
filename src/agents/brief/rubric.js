@@ -1,5 +1,7 @@
 // @ts-check
 // Deterministic self-check of a Brief. Pure. Details name sections and counts, never content.
+import { questionKey } from '../../ai/index.js';
+import { MAX_NON_BLOCKING_QUESTIONS } from './questions.js';
 import { NFR_CATEGORIES } from './schema.js';
 
 /** @import { RubricCheck } from '../../ai/index.js' */
@@ -101,6 +103,29 @@ const CHECKS = Object.freeze({
     return assumed > 0 && listed === 0
       ? { passed: false, detail: `${assumed} items marked assumed, no assumptions listed` }
       : { passed: true };
+  },
+  'non-blocking-cap': (brief) => {
+    const count = brief.openQuestions.filter((question) => !question.blocking).length;
+    return !('forRequirementsAnalysis' in brief) || count <= MAX_NON_BLOCKING_QUESTIONS
+      ? { passed: true }
+      : { passed: false, detail: `${count} non-blocking questions` };
+  },
+  'questions-separate': (brief) => {
+    const later = 'forRequirementsAnalysis' in brief ? brief.forRequirementsAnalysis : [];
+    const open = new Set(brief.openQuestions.map((question) => questionKey(question.text)));
+    const both = later.filter((text) => open.has(questionKey(text))).length;
+    return both === 0 ? { passed: true } : { passed: false, detail: `${both} in both lists` };
+  },
+  'readiness-matches': (brief) => {
+    if (!('readiness' in brief)) {
+      return { passed: true };
+    }
+    // The count may be higher: blocking questions of earlier drafts still count.
+    const listed = brief.openQuestions.filter((question) => question.blocking).length;
+    const { ready, blockingCount } = brief.readiness;
+    return ready === (blockingCount === 0) && blockingCount >= listed
+      ? { passed: true }
+      : { passed: false, detail: `ready: ${ready}, blocking: ${blockingCount}, listed: ${listed}` };
   },
 });
 

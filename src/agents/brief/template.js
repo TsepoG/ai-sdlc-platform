@@ -12,7 +12,7 @@ import { BRIEF_OUTPUT_SCHEMAS, briefJsonSchema } from './schema.js';
 /** @import { RubricItem } from './rubric.js' */
 
 /** Template version the Brief agent drafts with unless routing names another: `brief/<folder>`. */
-export const BRIEF_TEMPLATE_VERSION = 'brief/v2';
+export const BRIEF_TEMPLATE_VERSION = 'brief/v3';
 
 /** @typedef {import('./schema.js').BriefTemplateVersion} BriefTemplateVersion */
 
@@ -29,7 +29,7 @@ const rubricSchema = z.strictObject({
 
 /**
  * @typedef {object} BriefTemplate
- * @property {BriefTemplateVersion} version Template version, e.g. `brief/v2`.
+ * @property {BriefTemplateVersion} version Template version, e.g. `brief/v3`.
  * @property {string} system System prompt.
  * @property {Record<string, unknown>} outputSchema JSON Schema of the output.
  * @property {import('zod').ZodType<import('./schema.js').BriefOutput>} parser The same schema, to
