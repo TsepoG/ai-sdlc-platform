@@ -76,7 +76,8 @@
  * @property {{ id: string, type: string, title: string, isOutput: boolean, latestVersionId: string | null, latestNumber: number | null }[]} artifacts
  *   Artifacts with their latest version; `isOutput` marks the stage's own outputs.
  * @property {{ id: string, versionId: string, artifactId: string, text: string, blocking: boolean, status: string, answer: string | null }[]} questions
- *   Open questions raised on its versions.
+ *   Questions raised on its versions, most important first; `deferred` ones are left for
+ *   Requirements analysis.
  * @property {Record<string, boolean>} allowed What the permission matrix lets the reader do here.
  * @property {{ id: string, packageHash: string, status: string, versionIds: string[] }[]} packages
  *   Review packages.

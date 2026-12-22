@@ -15,6 +15,8 @@ import { createModelCaller } from './tool-loop.js';
 export const MAX_TOOL_TURNS = 8;
 /** Formats a drafted artifact may have. */
 const FORMATS = new Set(['markdown', 'text', 'json']);
+/** Starts a question made from a failed rubric check, which the agent is not asked to repeat. */
+const RUBRIC_PREFIX = 'Rubric: ';
 
 /**
  * @typedef {object} AgentRuntimeDeps
@@ -103,6 +105,7 @@ export async function runStageAgent(deps, stageRunId, { jobId } = {}) {
       ...outcome(),
       artifacts: draft.artifacts,
       questions: [...draft.openQuestions, ...rubricQuestions(checks)],
+      replacesQuestions: draft.replacesQuestions === true,
     });
     return { agentRunId, ...result };
   } catch (error) {
@@ -165,6 +168,9 @@ function buildContext(step, agent, loaded, callModel) {
     priorFeedback: loaded.priorFeedback,
     previousDraft: loaded.previousDraft,
     answeredQuestions: loaded.answeredQuestions,
+    unansweredQuestions: loaded.unansweredQuestions.filter(
+      (each) => !each.question.startsWith(RUBRIC_PREFIX),
+    ),
     callModel,
   };
 }
@@ -201,7 +207,7 @@ function rubricQuestions(checks) {
     .filter((check) => !check.passed)
     .map((check) => {
       const detail = check.detail === undefined ? '' : ` (${check.detail})`;
-      return { text: `Rubric: ${check.description}${detail}`, blocking: false };
+      return { text: `${RUBRIC_PREFIX}${check.description}${detail}`, blocking: false };
     });
 }
 

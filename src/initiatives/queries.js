@@ -167,7 +167,8 @@ export function getInitiative(deps, initiativeId) {
            a.stage_run_id
          FROM open_questions q JOIN artifact_versions v ON v.id = q.version_id
          JOIN artifacts a ON a.id = v.artifact_id
-         WHERE a.initiative_id = $1 ORDER BY q.created_at, q.id`,
+         WHERE a.initiative_id = $1 AND q.status <> 'superseded'
+         ORDER BY q.blocking DESC, q.position, q.created_at, q.id`,
       [initiativeId],
     );
     const agents = await db.query(

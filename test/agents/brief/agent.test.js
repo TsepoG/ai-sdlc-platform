@@ -52,6 +52,7 @@ function contextReturning(value) {
     priorFeedback: [],
     previousDraft: [],
     answeredQuestions: [],
+    unansweredQuestions: [],
     async callModel(call) {
       calls.push(call);
       /** @type {CompletionResult} */

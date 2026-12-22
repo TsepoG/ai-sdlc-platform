@@ -100,6 +100,8 @@ describe('describeEvent', () => {
     ['question.added', { blocking: true }, 'Tsepo raised a blocking open question'],
     ['question.added', { blocking: false }, 'Tsepo raised an open question'],
     ['question.answered', {}, 'Tsepo answered an open question'],
+    ['question.deferred', {}, 'Tsepo left a question for the next stage'],
+    ['question.superseded', {}, 'Tsepo dropped an earlier question in a new draft'],
     ['comment.added', {}, 'Tsepo commented on a version'],
     ['something.new', {}, 'Tsepo: something.new'],
     ['constructor', {}, 'Tsepo: constructor'],

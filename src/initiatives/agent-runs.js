@@ -7,7 +7,7 @@ import { AGENT_RUN_JOB_TYPE, AGENT_RUN_MAX_ATTEMPTS, enqueueJob } from '../jobs/
 import { audit, lockInitiative, workflowTransaction } from './context.js';
 import { queueNotification } from './notify.js';
 import { stageByKey } from './plan.js';
-import { insertOpenQuestion } from './questions.js';
+import { loadUnansweredQuestions, saveDraftQuestions } from './redraft-questions.js';
 import { insertVersion } from './versions.js';
 
 /** @import { Actor, WorkflowDeps } from './context.js' */
@@ -61,6 +61,8 @@ import { insertVersion } from './versions.js';
  * @property {import('../ai/index.js').AnsweredQuestion[]} answeredQuestions Answered open
  *   questions on this stage run's versions, oldest answer first, with a neutral label for who
  *   answered.
+ * @property {import('../ai/index.js').UnansweredQuestion[]} unansweredQuestions Questions still
+ *   open or deferred on this stage run's versions, most important first.
  */
 
 /** How the model is told who answered: people are never named or identified to it. */
@@ -243,7 +245,7 @@ async function latestVersions(deps, stageRunId) {
 /**
  * Load what the agent drafts from: the approved upstream package, the versions supplied with the
  * stage run that are not its outputs, the current drafts of its outputs, reviewer feedback and the
- * open questions people have answered. Questions on any version of the stage run's artifacts
+ * questions people have and have not answered. Questions on any version of the stage run's artifacts
  * count, so one answered before the first draft (on the request) is included too.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {DraftingStep} step Step being drafted.
@@ -300,6 +302,7 @@ export async function loadAgentInputs(deps, step) {
       answer: row.answer,
       answeredBy: row.by_user ? ANSWERED_BY.user : ANSWERED_BY.other,
     })),
+    unansweredQuestions: await loadUnansweredQuestions(deps, step.stageRunId),
   };
 }
 
@@ -375,8 +378,9 @@ async function finishRunRow(tx, deps, outcome, { status, errorCode, outputVersio
  * finished run, with their audit events, in one transaction. If the step stopped drafting while
  * the agent worked (the stage moved on), nothing is saved and the run is marked superseded.
  * @param {WorkflowDeps} deps Dependencies.
- * @param {AgentRunOutcome & { artifacts: DraftArtifact[], questions: DraftQuestion[] }} outcome
- *   The run, its drafted artifacts and questions.
+ * @param {AgentRunOutcome & { artifacts: DraftArtifact[], questions: DraftQuestion[], replacesQuestions?: boolean }} outcome
+ *   The run, its drafted artifacts and questions, and whether those replace the agent's earlier
+ *   non-blocking questions.
  * @returns {Promise<{ status: 'succeeded' | 'superseded', outputVersionIds: string[] }>} Result.
  */
 export async function completeAgentRun(deps, outcome) {
@@ -413,14 +417,14 @@ export async function completeAgentRun(deps, outcome) {
       versionByType.set(artifact.type, version.id);
     }
     const firstVersionId = /** @type {string} */ (versionByType.get(outcome.artifacts[0].type));
-    for (const question of outcome.questions) {
-      await insertOpenQuestion(tx, deps, agentActor(outcome.agentKey), {
-        versionId: versionByType.get(question.artifactType ?? '') ?? firstVersionId,
-        initiativeId: step.initiativeId,
-        text: question.text,
-        blocking: question.blocking,
-      });
-    }
+    await saveDraftQuestions(tx, deps, agentActor(outcome.agentKey), {
+      initiativeId: step.initiativeId,
+      stageRunId: step.stageRunId,
+      agentRunId: outcome.agentRunId,
+      questions: outcome.questions,
+      replaces: outcome.replacesQuestions === true,
+      versionFor: (question) => versionByType.get(question.artifactType ?? '') ?? firstVersionId,
+    });
     const outputVersionIds = [...versionByType.values()];
     await finishRunRow(tx, deps, outcome, {
       status: 'succeeded',

@@ -192,10 +192,12 @@ Each stage names an agent in its YAML. When a stage run starts a cycle whose fir
 
 1. claim the drafting step and record an `agent_runs` row;
 2. the **data guard**: a provider other than the stub is refused unless `ALLOW_EXTERNAL_MODEL=true`, before any input is read;
-3. load the inputs (the request and notes, or the approved upstream package), the previous draft, the reviewers' feedback and the open questions people have answered on the stage run (each with only "a reviewer" or "the platform" as who answered: names and user IDs never go to the model);
+3. load the inputs (the request and notes, or the approved upstream package), the previous draft, the reviewers' feedback and the questions on the stage run, answered and unanswered (each answer with only "a reviewer" or "the platform" as who answered: names and user IDs never go to the model);
 4. draft through the stage's routed model; tools run only if the stage allow-lists them **and** they are read-only (agents never write);
 5. check the draft has one artifact per stage output and run the rubric; failed checks become non-blocking "Rubric: …" open questions;
 6. save one **agent-authored** version per output, the open questions and the run (provider, model, template version, inputs, outputs, tokens, cost, duration) with their audit events, in one transaction. If the stage moved on meanwhile, the run is marked `superseded` and nothing is saved.
+
+**Questions across re-drafts.** A question the agent repeats is kept, not added twice. A question can be `deferred`: left for the next stage, listed on the Initiative page under "For requirements analysis", never blocking and not answerable. When a draft says it replaces the earlier questions (`replacesQuestions`), the agent's own non-blocking questions it no longer asks become `superseded` and leave the page. Blocking questions, and questions people raised, stay until someone answers them. Each change is audited (`question.added`, `question.deferred`, `question.superseded`). Next to **Submit for review**, the page says whether the stage is ready for approval: it is when no blocking question is open.
 
 A failed run is recorded with its reason code and the tokens it spent. A job gets two attempts (with the SDK's two retries per call, at most six calls). After that the drafting step is **paused** until someone re-runs it (`POST /stage-runs/:id/agent-runs`).
 

@@ -74,14 +74,41 @@ function Refusal({ error }) {
  * @returns {import('react').ReactElement | null} The section, if there are questions.
  */
 export function Questions({ run, reload }) {
-  if (run.questions.length === 0) {
+  const deferred = run.questions.filter((question) => question.status === 'deferred');
+  const asked = run.questions.filter((question) => question.status !== 'deferred');
+  return (
+    <>
+      <AskedQuestions questions={asked} run={run} reload={reload} />
+      {deferred.length === 0 ? null : (
+        <details>
+          <summary>For requirements analysis ({deferred.length})</summary>
+          <p className="muted">These need no answer now. Requirements analysis picks them up.</p>
+          <ul>
+            {deferred.map((question) => (
+              <li key={question.id}>{question.text}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+/**
+ * The questions the stage itself asks, answered or not.
+ * @param {{ questions: import('./types.js').StageRunView['questions'], run: import('./types.js').StageRunView, reload: () => void }} props
+ *   Questions, their run and reload.
+ * @returns {import('react').ReactElement | null} The list, if there are questions.
+ */
+function AskedQuestions({ questions, run, reload }) {
+  if (questions.length === 0) {
     return null;
   }
   return (
     <>
       <h3>Open questions</h3>
       <ul>
-        {run.questions.map((question) => (
+        {questions.map((question) => (
           <li key={question.id}>
             {question.text}
             {question.blocking ? <strong> (blocking)</strong> : null}
@@ -121,6 +148,36 @@ function AnswerForm({ questionId, reload }) {
         Answer
       </button>
     </form>
+  );
+}
+
+/**
+ * Whether the stage's draft is ready for approval: no blocking question is open. Worked out from
+ * the questions on the page, so it is right again as soon as one is answered. Hidden until there
+ * is a draft, and while the agent is writing a new one.
+ * @param {{ run: import('./types.js').StageRunView }} props Run.
+ * @returns {import('react').ReactElement | null} The line, if there is a draft to judge.
+ */
+export function Readiness({ run }) {
+  const drafted = run.artifacts.some(
+    (artifact) => artifact.isOutput && artifact.latestVersionId !== null,
+  );
+  const drafting = run.agent?.status === 'queued' || run.agent?.status === 'running';
+  if (run.state !== 'active' || !drafted || drafting) {
+    return null;
+  }
+  const blocking = run.questions.filter(
+    (question) => question.blocking && question.status === 'open',
+  ).length;
+  const noun = blocking === 1 ? 'question' : 'questions';
+  return (
+    <p>
+      <strong>
+        {blocking === 0
+          ? 'Ready for approval: no blocking questions are open.'
+          : `Not ready: ${blocking} blocking ${noun}.`}
+      </strong>
+    </p>
   );
 }
 

@@ -179,7 +179,7 @@ TemplateDefinition (artifact type, version, JSON Schema, rubric).
 | StepRun         | id, stageRunId, stepKey, type, packageId, state (pending, running, waiting, done, failed, skipped), externalRunId                                             |
 | GateRun         | id, stepRunId, packageId, state, assigneeId, dueAt                                                                                                            |
 | Decision        | id, gateRunId, packageHash, reviewerId, outcome (approve, request_changes, reject), reworkTarget, feedback, decidedAt                                         |
-| OpenQuestion    | id, versionId, text, blocking, status, answer, answeredById                                                                                                   |
+| OpenQuestion    | id, versionId, text, blocking, status (open, answered, deferred, superseded), position, answer, answeredById                                                  |
 | Comment         | id, versionId, anchor, authorId, body, resolved                                                                                                               |
 | AgentRun        | id, stageRunId, agentKey, agentVersion, provider, model, templateVersion, inputVersionIds, outputVersionIds, status, tokensIn, tokensOut, costUsd, durationMs |
 | IntegrationJob  | id, decisionId or stepRunId, adapter, action, payloadKey, idempotencyKey, status, attempts, lastError                                                         |

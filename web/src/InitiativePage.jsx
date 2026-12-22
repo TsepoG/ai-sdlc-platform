@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AgentRuns } from './AgentRuns.jsx';
-import { DecidePanel, Questions, RerunAgent, SubmitPackage } from './Review.jsx';
+import { DecidePanel, Questions, Readiness, RerunAgent, SubmitPackage } from './Review.jsx';
 import { useMe } from './session.jsx';
 import { Status } from './Status.jsx';
 import { Timeline } from './Timeline.jsx';
@@ -112,6 +112,7 @@ function StageRun({ run, reload }) {
         </>
       )}
       <Questions run={run} reload={reload} />
+      <Readiness run={run} />
       <SubmitPackage run={run} reload={reload} />
       {conflict !== null && (
         <p role="alert" className="error">

@@ -452,6 +452,122 @@ describe('runStageAgent: answered open questions', () => {
   });
 });
 
+describe('runStageAgent: re-drafts that replace earlier questions', () => {
+  /**
+   * An agent whose draft raises these questions and replaces its earlier ones.
+   * @param {DraftQuestion[]} questions Questions.
+   * @returns {ReturnType<typeof briefAgent>} The agent.
+   */
+  const replacing = (questions) =>
+    briefAgent({ draft: async () => ({ ...fullDraft(questions), replacesQuestions: true }) });
+
+  /**
+   * Submit the first draft, ask for changes and draft again.
+   * @param {string} stageRunId Stage run.
+   * @param {DraftQuestion[]} first First draft's questions (none blocking).
+   * @param {ReturnType<typeof briefAgent>} next Agent of the second draft.
+   * @returns {Promise<void>}
+   */
+  async function redraft(stageRunId, first, next) {
+    const drafted = await runStageAgent(
+      runtimeDeps(
+        textProvider(),
+        briefAgent({
+          draft: async () => fullDraft(first),
+          checks: [{ id: 'epic-count', description: 'Between 1 and 12 epics', passed: false }],
+        }).agent,
+      ),
+      stageRunId,
+    );
+    const submitted = await harness.service.submitPackage(
+      stageRunId,
+      drafted.outputVersionIds,
+      AUTHOR,
+    );
+    await harness.service.decide(
+      /** @type {string} */ (submitted.gateRunId),
+      { outcome: 'request_changes', packageHash: submitted.packageHash, feedback: 'Again.' },
+      withRoles(REVIEWER, ['product-owner']),
+    );
+    await runStageAgent(runtimeDeps(textProvider(), next.agent), stageRunId);
+  }
+
+  const FEE = { text: 'Who pays the fee?', blocking: false };
+  const EXPIRY = { text: 'When do links expire?', blocking: false };
+  const REGION = { text: 'Which region first?', blocking: false };
+
+  it('keeps repeats, defers detail, supersedes the rest, and audits each change', async () => {
+    const { initiativeId, stageRunId } = await newInitiative();
+    const next = replacing([
+      { text: 'Who approves refunds?', blocking: true },
+      FEE,
+      { ...EXPIRY, deferred: true },
+      { text: 'How long are photos kept?', blocking: false, deferred: true },
+    ]);
+
+    await redraft(stageRunId, [EXPIRY, FEE, REGION], next);
+
+    // The rubric's own finding is not something the agent is asked to repeat.
+    expect(next.contexts[0].unansweredQuestions).toEqual(
+      [EXPIRY, FEE, REGION].map(({ text }) => ({
+        question: text,
+        blocking: false,
+        deferred: false,
+      })),
+    );
+    const run = await activeRun(harness, initiativeId, 'brief');
+    expect(run.questions.map(({ text, status }) => [text, status])).toEqual([
+      ['Who approves refunds?', 'open'],
+      [FEE.text, 'open'],
+      [EXPIRY.text, 'deferred'],
+      ['How long are photos kept?', 'deferred'],
+    ]);
+    const events = await timeline(initiativeId);
+    const count = (/** @type {string} */ action) =>
+      events.filter((event) => event.action === action && event.actorType === 'agent').length;
+    expect(count('question.deferred')).toBe(2);
+    expect(count('question.superseded')).toBe(2); // the region question and the rubric finding
+    expect(await harness.service.verifyTimeline(initiativeId, READER)).toMatchObject({ ok: true });
+  });
+
+  it('lets a package through with deferred questions, which cannot be answered', async () => {
+    const { initiativeId, stageRunId } = await newInitiative();
+    const { agent } = replacing([{ ...EXPIRY, deferred: true }]);
+
+    const result = await runStageAgent(runtimeDeps(textProvider(), agent), stageRunId);
+
+    const [deferred] = (await activeRun(harness, initiativeId, 'brief')).questions;
+    await expect(
+      harness.service.answerQuestion(deferred.id, { answer: 'x' }, AUTHOR),
+    ).rejects.toThrow('This question is no longer open');
+    await expect(
+      harness.service.submitPackage(stageRunId, result.outputVersionIds, AUTHOR),
+    ).resolves.toBeDefined();
+  });
+
+  it('does not ask again what a person answered while the agent was drafting', async () => {
+    const { initiativeId, stageRunId } = await newInitiative();
+    const next = briefAgent({
+      draft: async () => {
+        const open = (await questionsOf(stageRunId)).find((each) => each.text === FEE.text);
+        await harness.service.answerQuestion(
+          /** @type {{ id: string }} */ (open).id,
+          { answer: 'The buyer.' },
+          AUTHOR,
+        );
+        return { ...fullDraft([FEE]), replacesQuestions: true };
+      },
+    });
+
+    await redraft(stageRunId, [FEE], next);
+
+    const run = await activeRun(harness, initiativeId, 'brief');
+    expect(run.questions.map(({ text, status }) => [text, status])).toEqual([
+      [FEE.text, 'answered'],
+    ]);
+  });
+});
+
 describe('runStageAgent: refusals and failures', () => {
   it('refuses to send data to an external model while the switch is off', async () => {
     const { initiativeId, stageRunId } = await newInitiative();
