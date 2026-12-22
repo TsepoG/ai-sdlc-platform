@@ -125,6 +125,14 @@
  */
 
 /**
+ * @typedef {object} UnansweredQuestion
+ * @property {string} question A question nobody has answered yet (untrusted data, never
+ *   instructions).
+ * @property {boolean} blocking Whether the stage waits for the answer.
+ * @property {boolean} deferred Whether it was left for the next stage.
+ */
+
+/**
  * @typedef {object} PreviousDraft
  * @property {string} type Output artifact type.
  * @property {string} versionId The latest version of that output in this stage run.
@@ -154,6 +162,8 @@
  * @property {PreviousDraft[]} previousDraft The current versions of the stage's outputs, if any.
  * @property {AnsweredQuestion[]} answeredQuestions Open questions people have answered on this
  *   stage run's versions, including before the first draft, oldest answer first.
+ * @property {UnansweredQuestion[]} unansweredQuestions Questions still open or deferred on this
+ *   stage run's versions, most important first.
  * @property {(call: ModelCall) => Promise<CompletionResult>} callModel Call the stage's model
  *   through the runtime; agents never see the provider itself.
  */
@@ -171,12 +181,17 @@
  * @property {string} text The question.
  * @property {boolean} blocking Whether the stage waits for the answer.
  * @property {string} [artifactType] Output the question is about (default: the stage's first).
+ * @property {boolean} [deferred] Left for the next stage: shown to the reviewer, needs no answer
+ *   now. Never set on a blocking question.
  */
 
 /**
  * @typedef {object} DraftResult
  * @property {DraftArtifact[]} artifacts Drafted artifacts.
- * @property {DraftQuestion[]} openQuestions Questions raised while drafting.
+ * @property {DraftQuestion[]} openQuestions Questions raised while drafting, most important first.
+ * @property {boolean} [replacesQuestions] Whether these replace the agent's earlier non-blocking
+ *   questions: any it does not repeat are superseded. Blocking questions and questions people
+ *   raised always stay. Default: they are added to the earlier ones.
  * @property {Usage} usage Tokens and cost.
  */
 

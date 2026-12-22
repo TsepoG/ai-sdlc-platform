@@ -81,6 +81,8 @@ const SENTENCES = {
   'question.added': ({ who, data }) =>
     `${who} raised ${data.blocking === true ? 'a blocking' : 'an'} open question`,
   'question.answered': ({ who }) => `${who} answered an open question`,
+  'question.deferred': ({ who }) => `${who} left a question for the next stage`,
+  'question.superseded': ({ who }) => `${who} dropped an earlier question in a new draft`,
   'comment.added': ({ who }) => `${who} commented on a version`,
 };
 

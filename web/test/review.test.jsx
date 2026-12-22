@@ -97,6 +97,49 @@ describe('open questions', () => {
   });
 });
 
+describe('questions for requirements analysis', () => {
+  it('lists them collapsed, apart from the open questions and without an answer box', async () => {
+    const deferred = { ...QUESTION, id: 'q-3', text: 'When do links expire?', blocking: false };
+    const { run } = await showRun({ questions: [{ ...deferred, status: 'deferred' }] });
+
+    const summary = run.getByText('For requirements analysis (1)');
+    expect(summary.closest('details')?.hasAttribute('open')).toBe(false);
+    expect(run.getByText('When do links expire?').closest('details')).toBe(
+      summary.closest('details'),
+    );
+    expect(run.queryByRole('heading', { name: 'Open questions' })).toBeNull();
+    expect(run.queryByLabelText('Your answer')).toBeNull();
+  });
+});
+
+describe('readiness', () => {
+  const ANSWERED = { ...QUESTION, id: 'q-2', status: 'answered', answer: 'Yes.' };
+  const MINOR = { ...QUESTION, id: 'q-3', blocking: false };
+  const READY = 'Ready for approval: no blocking questions are open.';
+
+  it.each([
+    ['no question is open', [], READY],
+    ['only non-blocking or answered ones are left', [ANSWERED, MINOR], READY],
+    ['one blocks', [QUESTION, MINOR], 'Not ready: 1 blocking question.'],
+    ['two block', [QUESTION, { ...QUESTION, id: 'q-4' }], 'Not ready: 2 blocking questions.'],
+  ])('when %s', async (_name, questions, text) => {
+    const { run } = await showRun({ questions });
+
+    expect(run.getByText(text)).toBeTruthy();
+  });
+
+  it.each([
+    ['the stage run is over', { state: 'approved' }],
+    ['nothing is drafted yet', { artifacts: [BRIEF_RUN.artifacts[0], BRIEF_RUN.artifacts[2]] }],
+    ['the agent is queued', { agent: { status: 'queued', latestRun: null } }],
+    ['the agent is drafting', { agent: { status: 'running', latestRun: null } }],
+  ])('is hidden when %s', async (_name, run) => {
+    const shown = await showRun(run);
+
+    expect(shown.run.queryByText(/^(Ready|Not ready)/)).toBeNull();
+  });
+});
+
 describe('submit for review', () => {
   it('ticks the stage outputs, leaves other artifacts to choose, and shows the package hash', async () => {
     const { calls, run } = await showRun(

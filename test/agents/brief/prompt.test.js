@@ -22,6 +22,7 @@ function context(changes = {}) {
     priorFeedback: [],
     previousDraft: [],
     answeredQuestions: [],
+    unansweredQuestions: [],
     callModel: async () => {
       throw new Error('not used');
     },

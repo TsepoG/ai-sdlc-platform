@@ -52,7 +52,7 @@ export { ANSWERED_BY } from './agent-runs.js';
  *   Record a run as running, if its step is still drafting.
  * @property {(step: DraftingStep) => Promise<AgentInputs>} loadAgentInputs
  *   What the agent drafts from.
- * @property {(outcome: AgentRunOutcome & { artifacts: import('../ai/index.js').DraftArtifact[], questions: import('../ai/index.js').DraftQuestion[] }) => Promise<{ status: 'succeeded' | 'superseded', outputVersionIds: string[] }>} completeAgentRun
+ * @property {(outcome: AgentRunOutcome & { artifacts: import('../ai/index.js').DraftArtifact[], questions: import('../ai/index.js').DraftQuestion[], replacesQuestions?: boolean }) => Promise<{ status: 'succeeded' | 'superseded', outputVersionIds: string[] }>} completeAgentRun
  *   Save the draft as agent-authored versions, or discard it if the stage moved on.
  * @property {(outcome: AgentRunOutcome & { errorCode: string }) => Promise<void>} failAgentRun
  *   Record a failed run with the usage it spent.

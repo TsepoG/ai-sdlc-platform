@@ -45,21 +45,30 @@ export async function addOpenQuestion(deps, versionId, input, actor) {
  * @param {import('pg').PoolClient} tx Transaction from `workflowTransaction`.
  * @param {WorkflowDeps} deps Dependencies.
  * @param {Actor} actor Who asked.
- * @param {{ versionId: string, initiativeId: string, text: string, blocking: boolean }} question
- *   The version it is about, its Initiative, the text and whether it blocks submission.
+ * @param {{ versionId: string, initiativeId: string, text: string, blocking: boolean, deferred?: boolean, position?: number }} question
+ *   The version it is about, its Initiative, the text, whether it blocks submission, whether it is
+ *   left for the next stage (default: no) and its place in the agent's order.
  * @returns {Promise<{ id: string }>} The question.
  */
 export async function insertOpenQuestion(tx, deps, actor, question) {
+  const deferred = question.deferred === true;
   const { rows } = await tx.query(
-    `INSERT INTO open_questions (version_id, text, blocking, status, created_at)
-     VALUES ($1, $2, $3, 'open', $4) RETURNING id`,
-    [question.versionId, question.text, question.blocking, deps.now()],
+    `INSERT INTO open_questions (version_id, text, blocking, status, created_at, position)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [
+      question.versionId,
+      question.text,
+      question.blocking,
+      deferred ? 'deferred' : 'open',
+      deps.now(),
+      question.position ?? 0,
+    ],
   );
   audit(
     tx,
     deps,
     actor,
-    'question.added',
+    deferred ? 'question.deferred' : 'question.added',
     { type: 'open_question', id: rows[0].id },
     question.initiativeId,
     { versionId: question.versionId, blocking: question.blocking },
@@ -75,7 +84,7 @@ export async function insertOpenQuestion(tx, deps, actor, question) {
  * @param {Actor} actor Who answered.
  * @returns {Promise<{ id: string }>} The question.
  * @throws {NotFoundError} When the question does not exist.
- * @throws {InvalidTransitionError} When it was already answered.
+ * @throws {InvalidTransitionError} When it is not open (answered, deferred or superseded).
  */
 export async function answerQuestion(deps, questionId, input, actor) {
   const { rows: found } = await deps.pool.query(
@@ -96,7 +105,7 @@ export async function answerQuestion(deps, questionId, input, actor) {
       [questionId, input.answer, actor.id, deps.now()],
     );
     if (rows.length === 0) {
-      throw new InvalidTransitionError('This question has already been answered');
+      throw new InvalidTransitionError('This question is no longer open');
     }
     audit(
       tx,
